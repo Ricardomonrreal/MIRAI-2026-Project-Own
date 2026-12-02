@@ -68,6 +68,8 @@ BLINK_PERIOD_S = 420.0  # umbral móvil (2 nov): cada 7 min se recalcula con los
 BLINK_EDGE_S = 2.0  # espera tras un tramo: su último pico (≤ 0.5 s) completo y lejos del borde del filtro sin desfase
 BLINK_CTX_S = 5.0  # Fp1 que se conserva antes de cada tramo (contexto del filtro y de find_peaks)
 EOG_FIT_S = 60.0  # 26 nov: s de datos (tras el chequeo de calidad) para ajustar la regresión de Fp1
+EOG_MIN_BLINKS = 5  # 27 nov: parpadeos mínimos en el tramo de ajuste para usar la mediana (si no, regresión)
+EOG_MIN_PROM_UV = 80.0  # 30 nov: piso de prominencia de los parpadeos del ajuste (P10: el umbral relativo tomaba ruido)
 EOG_GUARD_UV = 1000.0  # con la corrección activa el veto de Fp1 solo para riel/saltos (los parpadeos no pasan de ~500)
 HERE =os.path.dirname(os.path.abspath(__file__))
 
@@ -170,17 +172,41 @@ class EogRegression:
     """26 nov: resta el parpadeo de cada canal después del CAR: y_c − b_c·Fp1 (mínimos cuadrados; Fp1 no se toca).
 
     P08 abortó la calibración dos veces: parpadeos de ~250 µV a ~45/min → el veto de 150 µV en Fp1 rechazaba todos los
-    segmentos. Replay offline (Tests/Analisis_26nov/Analisis_EOG.md): 22 → 100 % válidas, parpadeo residual en Pz/O1
+    segmentos. Replay offline (Tests/Analisis/EOG_26nov/Analisis_EOG.md): 22 → 100 % válidas, parpadeo residual en Pz/O1
     30–40 → 6–8 µV, α sin sesgo en ventanas sin parpadeo, θ +0.1 dB. Quitar solo el veto, sin corregir, bajaba α_per
     1.4–2.9 dB (el parpadeo entra a Pz/O1/O2 por el CAR). En el espacio del CAR Σ b de los demás canales = 0; antes del
     CAR, b ≈ 0.9 en todos (modo común) y el CAR anula la corrección. Se ajusta con los primeros EOG_FIT_S s de bloques
     de 1 s sin ningún canal bueno > EOG_GUARD_UV; mientras tanto rige el veto de 150 µV de siempre.
+
+    27 nov: b_c = mediana, sobre los parpadeos del tramo de ajuste, del cociente canal/Fp1 (pico − 250 ms antes, a
+    1–10 Hz). En P09 el ruido propio de Fp1 diluía la regresión (b ~3× menor, residual 17–29 µV); la mediana da
+    residual 6–9 µV y en P08/Ricardo/P04 coincide con la regresión. Con < EOG_MIN_BLINKS parpadeos, regresión.
+
+    30 nov: solo cuentan parpadeos con prominencia ≥ EOG_MIN_PROM_UV (80 µV). P10 parpadea poco (~5/min): el umbral
+    relativo de blink_peaks quedó bajo, entraron 49 picos de ruido y el b de O2 salió 0.00 (real −0.14). Con el piso:
+    5 parpadeos y O2 −0.14; P09/P08/Ricardo/P04 siguen con la mediana y b como la regresión de referencia.
     """
 
-    def __init__(self, fs, hop, good):
-        self.need, self.hop, self.good = int(round(EOG_FIT_S * fs)), hop, good
+    def __init__(self, fs, hop, good, sign=1.0):
+        self.need, self.hop, self.good, self.fs, self.sign = int(round(EOG_FIT_S * fs)), hop, good, fs, sign
         self.i = AURA_CHANNELS.index("Fp1")
-        self.chunks, self.b = [], None
+        self.chunks, self.b, self.metodo, self.n_blinks = [], None, None, 0
+        self.sos = signal.butter(4, BLINK_BAND, btype="band", fs=fs, output="sos")
+
+    def _fit(self, y):
+        """b por mediana de cocientes en los parpadeos de Fp1; regresión si hay pocos."""
+        z = signal.sosfiltfilt(self.sos, y, axis=0)
+        q = int(0.25 * self.fs)
+        pk, pr, _ = blink_peaks(self.sign * z[:, self.i], self.fs)
+        pk = pk[(pk >= q) & (pr >= EOG_MIN_PROM_UV)]
+        self.n_blinks = len(pk)
+        if len(pk) >= EOG_MIN_BLINKS:
+            d = z[pk] - z[pk - q]
+            self.metodo = "mediana de parpadeos"
+            return np.median(d / d[:, [self.i]], axis=0)
+        y = y - y.mean(0)
+        self.metodo = "regresión (pocos parpadeos)"
+        return y.T @ y[:, self.i] / np.sum(y[:, self.i] ** 2)
 
     def __call__(self, w):
         """w: ventana con CAR. Devuelve (ventana corregida o igual mientras se ajusta, True si se ajustó en esta)."""
@@ -190,9 +216,7 @@ class EogRegression:
             if np.ptp(x[:, self.good], axis=0).max() <= EOG_GUARD_UV:
                 self.chunks.append(x)
             if sum(map(len, self.chunks)) >= self.need:
-                y = np.concatenate(self.chunks)
-                y = y - y.mean(0)
-                self.b = y.T @ y[:, self.i] / np.sum(y[:, self.i] ** 2)
+                self.b = self._fit(np.concatenate(self.chunks))
                 self.b[self.i] = 0.0
                 self.chunks, fitted = [], True
         return (w if self.b is None else w - np.outer(w[:, self.i], self.b)), fitted
@@ -411,8 +435,8 @@ def write_report_md(run, cfg, rep, rep3, rep4, rep5, rep6, rep7, checks, repb=No
           f"{', '.join(rep5['canales_malos']) or 'ninguno'}"]
     eo = cfg.get("eog")
     if isinstance(eo, dict):
-        L.append("- Corrección de parpadeos (regresión de Fp1 tras el CAR): " + (
-            "b " + ", ".join(f"{k} {v:+.2f}" for k, v in eo["b"].items() if k != "Fp1")
+        L.append("- Corrección de parpadeos (Fp1 tras el CAR): " + (
+            f"{eo.get('metodo_b', 'regresión')} ({eo.get('parpadeos_ajuste', '?')} parpadeos) · b " + ", ".join(f"{k} {v:+.2f}" for k, v in eo["b"].items() if k != "Fp1")
             + f" · ajustada con {eo['ajuste_s']:.0f} s · veto de Fp1 {eo['veto_fp1_tras_ajuste_uv']:.0f} µV desde entonces"
             if eo["b"] else f"sin ajustar (no se juntaron {eo['ajuste_s']:.0f} s sin canales > {EOG_GUARD_UV:.0f} µV)"))
     elif eo:
@@ -697,8 +721,8 @@ def main():
                 state["stop"] = "sin canales válidos en la ROI " + ("frontal" if not front else "posterior")
                 return
             if car and "Fp1" not in bads and not a.sin_eog:
-                eog = EogRegression(fs, hop, [i for i, c_ in enumerate(AURA_CHANNELS) if c_ not in bads])
-                cfg["eog"] = {"metodo": "regresión de Fp1 tras el CAR (y_c − b_c·Fp1)", "ajuste_s": EOG_FIT_S,
+                eog = EogRegression(fs, hop, [i for i, c_ in enumerate(AURA_CHANNELS) if c_ not in bads], fp1_sign)
+                cfg["eog"] = {"metodo": "y_c − b_c·Fp1 tras el CAR; b = mediana del cociente canal/Fp1 en los parpadeos", "ajuste_s": EOG_FIT_S,
                               "veto_fp1_tras_ajuste_uv": EOG_GUARD_UV, "b": None, "ts_ajuste": None}
             else:
                 cfg["eog"] = "sin corrección: " + ("--sin-eog" if a.sin_eog else "Fp1 malo" if car else "sin CAR")
@@ -712,10 +736,11 @@ def main():
             w, fitted = eog(w)
             if fitted:
                 rej.ocular_uv = EOG_GUARD_UV
-                cfg["eog"].update(b=dict(zip(AURA_CHANNELS, np.round(eog.b, 4).tolist())), ts_ajuste=ts_last)
+                cfg["eog"].update(b=dict(zip(AURA_CHANNELS, np.round(eog.b, 4).tolist())), ts_ajuste=ts_last,
+                                  metodo_b=eog.metodo, parpadeos_ajuste=eog.n_blinks)
                 txt = " ".join(f"{c_} {v:+.2f}" for c_, v in zip(AURA_CHANNELS, eog.b) if c_ != "Fp1")
-                we.writerow([f"{ts_last:.4f}", "eog", f"regresión ajustada: {txt}"])
-                print(f"\n  CORRECCIÓN EOG ajustada ({ts_last - state['t0']:.0f} s): b {txt} | veto Fp1 → "
+                we.writerow([f"{ts_last:.4f}", "eog", f"b ajustado ({eog.metodo}, {eog.n_blinks} parpadeos): {txt}"])
+                print(f"\n  CORRECCIÓN EOG ajustada ({ts_last - state['t0']:.0f} s): b {txt} ({eog.metodo}, {eog.n_blinks} parpadeos) | veto Fp1 → "
                       f"{EOG_GUARD_UV:.0f} µV\n")
         r = rej(w)
         t_rej = time.perf_counter()
@@ -827,6 +852,7 @@ def main():
                     # Fases del CSV de AURA como bloques; los TTL de BrainVision ('file:Stimulus/S 11') no.
                     if m[0].startswith("bloque:") or (m[0].startswith("file:") and "/" not in m[0]):
                         bloques.append((mts, m[0].split(":", 1)[1]))
+                        emit_jitai(jt.block(mts, bloques[-1][1]))
                     if state["cal"] and not (a.sin_fases and m[0].startswith("file:")):
                         state["cal"].marker(mts, m[0])
             if beh_inlet:
@@ -837,6 +863,7 @@ def main():
                     we.writerow([f"{mts:.4f}", "conducta", m[0]])
                     if m[0].startswith("bloque:"):
                         bloques.append((mts, m[0].split(":", 1)[1]))
+                        emit_jitai(jt.block(mts, bloques[-1][1]))  # 30 nov: sin JITAI en los bloques gonogo_*
                     if state["cal"] and state["cal"].state == "congelada":
                         emit_jitai(jt.behavior(mts, m[0]))
     except KeyboardInterrupt:

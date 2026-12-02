@@ -46,7 +46,7 @@ Antecedentes: [Revision_Literatura_Hipotesis.md](Revision_Literatura_Hipotesis.m
    **Frase:** *"Ningún dataset público combina scrolling de video corto, duración suficiente, una sonda inhibitoria y una condición control."*
 3. **Lo que sí mostraron:** la firma de alfa/desenganche en video corto. El acople theta tónico–desempeño en el control positivo (27/27). La respuesta fásica theta existe y se conserva bajo fatiga en conducción, así que la caída fásica requiere una sonda inhibitoria que ningún dataset tiene.
 4. **La brecha:** no existen estudios ni datasets que prueben la disociación tónico/fásico durante el scrolling de video corto. Lo más cercano es correlacional y de rasgo (Nguyen 2025; Yan 2024). → **Estudio único.**
-5. **Mi estudio:** scrolling vs. documental (control estándar no fatigante, Marcora 2009), 45–60 min, Go/NoGo antes y después, NoGo dentro del feed, KSS/NASA-TLX, montaje AURA.
+5. **Mi estudio:** solo scrolling (sin condición documental; 27 nov), 45–60 min, Go/NoGo antes y después, NoGo dentro del feed, KSS/NASA-TLX, montaje AURA.
 6. **El sistema AR no depende de que todo salga positivo** (§3).
 
 ---
@@ -112,7 +112,7 @@ Un resultado nulo en H1–H3 **no invalida el prototipo**: cambia qué señal lo
 
 ### Fase 3 · Experimento propio
 4. **Prerregistro (OSF):** H1–H3, medidas principales (theta frontal en bandas ajustadas a la IAF con el exponente 1/f como covariable, alfa_per, ERSP theta NoGo absoluto **y** relativo, errores de comisión), modelos mixtos, Holm, TOST y exclusiones.
-5. **Protocolo:** **45–60 min** de scrolling vs. documental, contrabalanceado, en días distintos. Go/NoGo antes y después + NoGo dentro del feed. KSS / VAS / NASA-TLX. Montaje AURA `Fz, FCz, F3, F4, Pz, O1, O2, Fp1`. Piloto n ≈ 10–15 + análisis de poder.
+5. **Protocolo:** **45–60 min** de scrolling en una sola sesión, sin condición control (documental eliminado el 27 nov; los cambios pre → post se comparan contra la línea base de cada persona y el paso del tiempo queda como limitación declarada). Go/NoGo antes y después + NoGo dentro del feed. KSS / VAS / NASA-TLX. Montaje AURA `Fz, FCz, F3, F4, Pz, O1, O2, Fp1`. Piloto n ≈ 10–15 + análisis de poder.
 6. **Ética:** consentimiento y comité de Ucaribe (iniciar ya).
 7. **Autoprueba** con AURA: Scroll-NoGo, calidad de electrodos y alineación de marcadores LSL.
 

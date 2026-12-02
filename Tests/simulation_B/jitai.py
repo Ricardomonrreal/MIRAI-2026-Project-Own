@@ -12,6 +12,7 @@ Escalera de intervención a partir de Z (Paso 5) y de marcadores de conducta:
   * Prioridad 3 > 2 > 1: una sola intervención activa; un nivel superior desplaza al inferior, y el inferior no se
     activa mientras el superior esté activo o en su refractario.
   * Refractario: cuenta desde la activación (como máximo una activación por refractario).
+  * Bloques Go/NoGo (30 nov): con el marcador bloque:gonogo_* no se evalúa ningún nivel hasta el siguiente bloque.
   * Calidad con χ (movido desde el Paso 4): χ posterior < μ_χ − 3σ_χ de la calibración junto con EMG > su umbral
     (μ + 3σ de los primeros 90 s) bloquea las intervenciones EEG mientras dure. Sin EMG medible (fs < 100) no aplica.
 Todos los valores están en CONFIG y se guardan en config.json: son valores iniciales a ajustar en el Paso 7.
@@ -44,7 +45,20 @@ class Jitai:
         self.count = {1: 0.0, 3: 0.0}  # persistencia acumulada (s de ventanas válidas)
         self.invalid = {1: 0.0, 3: 0.0}  # s seguidos sin ventanas válidas
         self.behav = []  # t de los eventos de conducta recientes
+        self.paused = False
         self.log = []
+
+    def block(self, t, name):
+        """Marcador bloque:<nombre>. 30 nov: en los bloques gonogo_* no se evalúa ningún nivel (en P10 la theta de
+        la propia tarea dio una N3 falsa): se apaga la intervención activa y se reinician los contadores."""
+        out = []
+        self.paused = name.startswith("gonogo")
+        if self.paused:
+            if self.active is not None:
+                self._off(t, f"bloque {name}", out)
+            self.count, self.invalid, self.behav = {1: 0.0, 3: 0.0}, {1: 0.0, 3: 0.0}, []
+        self.log += out
+        return out
 
     def _blocked(self, lvl, t):
         """Un nivel no se activa en refractario propio, ni con uno superior activo o en su refractario."""
@@ -71,6 +85,8 @@ class Jitai:
         """t: fin de la ventana; z: {'theta', 'alpha'} o None (calibrando); ok: {'theta', 'alpha'} → feature válida."""
         out = []
         c = self.cfg
+        if self.paused:
+            return out
         if z is not None:
             for lvl in (3, 1):  # el superior primero: si se activa, el inferior queda bloqueado
                 f = c["niveles"][lvl]["feature"]
@@ -99,7 +115,7 @@ class Jitai:
     def behavior(self, t, label):
         out = []
         n2 = self.cfg["niveles"][2]
-        if label in n2["marcadores"]:
+        if label in n2["marcadores"] and not self.paused:
             self.behav = [x for x in self.behav if t - x < n2["ventana_s"]] + [t]
             if (len(self.behav) >= n2["eventos"] and self.active != 2 and not self._blocked(2, t)):
                 self._on(2, t, f"{len(self.behav)} eventos de conducta en {n2['ventana_s']:.0f} s", out)

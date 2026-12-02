@@ -260,6 +260,27 @@ Observación clave: con la prioridad del protocolo, **un N3 espurio bloquea N1 d
 y corta el N2 activo. A 250 Hz eso anuló las dos pruebas de alfa. La lógica hace lo especificado; el problema es la
 tasa de espurios combinada con el refractario largo de N3.
 
+**Piso de prominencia en el ajuste EOG (30 nov).** `EogRegression._fit` solo usa parpadeos con prominencia
+≥ `EOG_MIN_PROM_UV` = 80 µV (además del umbral relativo de `blink_peaks`). En P10 el umbral relativo dejó entrar 49
+picos de ruido y el b de O2 quedó en 0.00. Replays offline (`replay_eog.py`) con el piso:
+
+| | Parpadeos del ajuste | Método | b O2 | Referencia |
+|---|---|---|---|---|
+| P10 (vivo_iaf) | 5 (antes 49) | mediana | −0.14 (antes −0.00) | −0.14 con los 395 parpadeos de la sesión |
+| P09 (vivo_iaf) | 34 | mediana | −0.19 | regresión diluida −0.04 (el motivo de la mediana) |
+| P08 13:01 | 46 | mediana | −0.19 | regresión −0.18 |
+| Ricardo 13:18 | 18 | mediana | −0.16 | regresión −0.14 |
+| P04 19 nov | 16 | mediana | −0.19 | regresión −0.21 |
+
+Ventanas válidas sin cambio (P10 98.0 %, P09 98.9 %, P04 99.3 %). P10 queda justo en el mínimo de 5 parpadeos: alguien
+que parpadee menos cae en la regresión. `test_eog.py` incluye el caso P10 (falla con el piso en 0).
+
+**Sin JITAI en los bloques Go/NoGo (30 nov).** Con el marcador `bloque:gonogo_*` (de `MIRAI_Behavior` en vivo o
+del archivo en el replay), `Jitai.block()` apaga la intervención activa, reinicia los contadores de persistencia y
+los eventos del Nivel 2, y no se evalúa ningún nivel hasta el siguiente marcador de bloque. Motivo: en P10 la theta
+frontal de la propia tarea disparó una N3 en el Go/NoGo pre (321.9 s). Con el cambio, el replay de P10 (`p10 vivo_iaf`)
+queda sin intervenciones. Chequeo: `test_jitai.py`.
+
 ## Paso 7 — benchmark y validación extremo a extremo (30 oct, en curso)
 
 - **Replay sin LSL** (`realtime_pipeline.py --offline <fuente>`): `OfflineInlet` / `OfflineMarkers` sustituyen al
@@ -356,7 +377,7 @@ Mann-Whitney sobre los minutos completos). `replay_offline.eeg_blinks` usa la mi
   buenos > 1000 µV) y desde entonces resta b_c·Fp1 a cada canal; Fp1 queda igual (contador de parpadeos) y su veto pasa
   de 150 a 1000 µV (solo riel/saltos). Antes del ajuste rige el veto de siempre. `--sin-eog` vuelve al comportamiento
   anterior. b y el instante del ajuste quedan en config.json (`eog`), eventos.csv y reporte.md. Validación offline:
-  `Tests/Analisis_26nov/Analisis_EOG.md`; chequeo: `test_eog.py`.
+  `Tests/Analisis/EOG_26nov/Analisis_EOG.md`; chequeo: `test_eog.py`.
 - **Verificación del stream con la AURA real (10 nov):** `check_lsl_stream.py` daba siempre NO PASA con Aura.exe porque
   medía el RMS del stream crudo (offset ~−100 000 µV, deriva y mV de 60 Hz → 600–2300 µV) y exigía latencia p95
   < 54 ms (Aura.exe entrega en ráfagas: p95 ~216 ms en la sesión del 10 nov). Ahora juzga el RMS tras el filtro del
