@@ -50,7 +50,7 @@ Ningún dataset público combina scrolling activo de video corto, duración sufi
 
 ## Pipeline de recolección de EEG
 
-El pipeline de recolección corre en la PC del laboratorio, en `Tests/simulation_B/` (versión B del protocolo de simulación, `Tests/Protocolo_Simulacion_Pipeline.md`). Cada módulo es un proceso independiente; el tablero web los lanza y muestra su salida en vivo, sin fusionarlos.
+El pipeline de recolección corre en la PC del laboratorio, en `Test/Simulation/` (versión B del protocolo de simulación, `Test/Protocolo/Protocolo_Simulacion_Pipeline.md`). Cada módulo es un proceso independiente; el tablero web los lanza y muestra su salida en vivo, sin fusionarlos.
 
 ### Flujo general
 
@@ -124,7 +124,7 @@ Corre aparte de la sesión con su propio inlet LSL y puede quedarse encendido du
 ### Fuentes de datos alternativas
 
 * `mock_lsl_streamer.py` emula la diadema por LSL (señal sintética o replay de ds007537, EEG-SVRec o CSV de AURA) para probar el pipeline sin hardware.
-* `realtime_pipeline.py --offline <archivo>` pasa una grabación por el mismo código sin LSL, por ejemplo un `AURA_RAW___<fecha>.csv` de `Tests/Recordings/`.
+* `realtime_pipeline.py --offline <archivo>` pasa una grabación por el mismo código sin LSL, por ejemplo un `AURA_RAW___<fecha>.csv` exportado por Aura.exe.
 
 ---
 
@@ -133,12 +133,14 @@ Corre aparte de la sesión con su propio inlet LSL y puede quedarse encendido du
 ```text
 Project/
 ├── AURA/                                   # SDK y software de la diadema (fuera de git)
-├── Documentación/                          # Propuesta, presentaciones y análisis de alcance
-│   ├── Analisis_Scope_v2.md
-│   ├── Resumen_Sesion_21_10.md
+├── Documentación/                          # Propuesta, reportes, presentaciones y planeación
+│   ├── Plan_Avances.md                     # Plan metodológico y fases
+│   ├── Revision_Literatura_Hipotesis.md    # Justificación teórica y referencias
+│   ├── Guia_Exposicion.md · Script_2nd_Progress_Report.md
+│   ├── Analisis_Scope_v2.md · Resumen_Sesion_21_10.md
 │   └── Project Proposal / Progress Report  # .pptx y .pdf
-├── Tests/
-│   ├── simulation_B/                       # Pipeline de recolección actual (versión B)
+├── Test/
+│   ├── Simulation/                         # Pipeline de recolección actual (versión B)
 │   │   ├── sesion_aura_web.py              # Tablero web: lanza módulos, protocolo, Go/NoGo, resultados
 │   │   ├── servidor_web.bat                # Inicio con doble clic (modo red local)
 │   │   ├── realtime_pipeline.py            # Procesamiento en tiempo real (Pasos 2-7)
@@ -158,20 +160,20 @@ Project/
 │   │   ├── lsl_api.cfg                     # LSL limitado a esta PC
 │   │   ├── requirements.txt
 │   │   ├── data/                           # mirai.db y claves de acceso (fuera de git)
-│   │   └── runs/                           # Registro por sesión (fuera de git)
-│   ├── simulation/                         # Versión A del pipeline, histórica
-│   ├── datasets workflow/                  # Análisis de datasets públicos
+│   │   └── runs/                           # Registro por sesión y grabación EEG *_grabacion_<código> (fuera de git)
+│   ├── Datasets/                           # Análisis de datasets públicos
 │   │   ├── ds007537/                       # h1_ds007537.py (también lo usa spectral_features.py)
 │   │   ├── EEG-SVRec/                      # h1_svrec.py
 │   │   ├── Cao2019/                        # h1b_cao2019.py
 │   │   └── EEG Dataset 9-10/               # Visor interactivo y guía de canales 10-20
-│   ├── Recordings/                         # CSV de Aura.exe por sesión (fuera de git)
-│   ├── Protocolo_Simulacion_Pipeline.md    # Protocolo técnico Pasos 1-7
-│   ├── Diagrama_Pipeline.md                # Diagrama detallado del pipeline
-│   ├── AURA_Configuracion.md               # Configuración de la diadema y Aura.exe
-│   ├── Plan_App_GoNoGo.md                  # Plan y fases de la tarea Go/NoGo
-│   ├── Plan_Avances.md                     # Plan metodológico y fases
-│   └── Revision_Literatura_Hipotesis.md    # Justificación teórica y referencias
+│   ├── Analisis/                           # Análisis de las sesiones P01–P15 (fuera de git)
+│   │   ├── Reporte_Rapido.md               # Estado actual de las hipótesis
+│   │   ├── Sesiones/                       # analisis_sesiones.py, reporte completo y figuras
+│   │   └── EOG_26nov/ · P07_25nov/ · P10_27nov/   # Análisis puntuales (replays, EOG, Fp1)
+│   └── Protocolo/                          # Protocolo y operación
+│       ├── Protocolo_Simulacion_Pipeline.md    # Protocolo técnico Pasos 1-7
+│       ├── AURA_Configuracion.md           # Configuración de la diadema y Aura.exe
+│       └── Plan_App_GoNoGo.md              # Plan y fases de la tarea Go/NoGo
 ├── graphify-out/                           # Grafo de conocimiento del repositorio
 ├── CLAUDE.md
 └── README.md
@@ -184,45 +186,45 @@ Project/
 ### 1. Entorno de Python
 Python 3.10 o superior (probado con 3.14 y pylsl 1.18):
 ```bash
-pip install -r Tests/simulation_B/requirements.txt
+pip install -r Test/Simulation/requirements.txt
 pip install pandas matplotlib specparam
 ```
 `specparam` y `pandas` son necesarios porque `spectral_features.py` usa el ajuste de `h1_ds007537.py`.
 
 ### 2. Sesión con la diadema AURA
-1. Abrir Aura.exe, conectar la diadema y verificar que publica el stream `AURA` (ver `Tests/AURA_Configuracion.md`).
-2. Iniciar el tablero con doble clic en `Tests/simulation_B/servidor_web.bat`, o desde una terminal:
+1. Abrir Aura.exe, conectar la diadema y verificar que publica el stream `AURA` (ver `Test/Protocolo/AURA_Configuracion.md`).
+2. Iniciar el tablero con doble clic en `Test/Simulation/servidor_web.bat`, o desde una terminal:
    ```bash
-   python Tests/simulation_B/sesion_aura_web.py --lan
+   python Test/Simulation/sesion_aura_web.py --lan
    ```
 3. En el tablero (`http://localhost:8000`): encender el semáforo de electrodos, capturar el código del participante e iniciar la sesión. Abrir en el teléfono el enlace que muestra la tarjeta Go/NoGo.
 4. Al terminar, detener la sesión desde el tablero para que el pipeline escriba `reporte.md`.
 
 ### 3. Pipeline sin tablero
 ```bash
-python Tests/simulation_B/realtime_pipeline.py --name AURA --source-id AuraLSL-
+python Test/Simulation/realtime_pipeline.py --name AURA --source-id AuraLSL-
 ```
 ```bash
-python Tests/simulation_B/mock_lsl_streamer.py
+python Test/Simulation/mock_lsl_streamer.py
 ```
 ```bash
-python Tests/simulation_B/realtime_pipeline.py --offline "Tests/Recordings/<fecha>/AURA_RAW___<fecha>.csv"
+python Test/Simulation/realtime_pipeline.py --offline "<ruta>/AURA_RAW___<fecha>.csv"
 ```
 
 ### 4. Prueba de la tarea Go/NoGo
 ```bash
-python Tests/simulation_B/test_gonogo.py
+python Test/Simulation/test_gonogo.py
 ```
 
 ### 5. Análisis de datasets públicos
 ```bash
-python "Tests/datasets workflow/ds007537/h1_ds007537.py" "RUTA_A_DATASET/ds007537"
+python "Test/Datasets/ds007537/h1_ds007537.py" "RUTA_A_DATASET/ds007537"
 ```
 ```bash
-python "Tests/datasets workflow/EEG-SVRec/h1_svrec.py" "RUTA_A_DATASET/EEG-SVRec"
+python "Test/Datasets/EEG-SVRec/h1_svrec.py" "RUTA_A_DATASET/EEG-SVRec"
 ```
 ```bash
-python "Tests/datasets workflow/Cao2019/h1b_cao2019.py" "RUTA_A_DATASET/Cao2019"
+python "Test/Datasets/Cao2019/h1b_cao2019.py" "RUTA_A_DATASET/Cao2019"
 ```
 
 Los datos crudos (EEG, grabaciones de Aura.exe, base de la tarea) no se incluyen en git.

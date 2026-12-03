@@ -6,154 +6,22 @@
     "semantic_hash": "8a6643a420fdad6bfb583523bc6cef16"
   },
   "README.md": {
-    "mtime": 1794889632.6646924,
-    "seen": 1794889641.8241591,
-    "ast_hash": "f1bc99514921ecbf8fb7f5ba4fb238d4",
+    "mtime": 1796200361.267704,
+    "seen": 1796200427.9686434,
+    "ast_hash": "1f8ffc0588ca8d9a3bb00c7102daa091",
     "semantic_hash": ""
-  },
-  "Tests/Plan_Avances.md": {
-    "mtime": 1795750198.7532513,
-    "seen": 1795750213.2410314,
-    "ast_hash": "e9ea4ac5fdbbad7493c5cbcbc3f78527",
-    "semantic_hash": ""
-  },
-  "Tests/Revision_Literatura_Hipotesis.md": {
-    "mtime": 1792641639.1632674,
-    "seen": 1793334293.1856008,
-    "ast_hash": "fde927cb861b579bad0e4f2af7fca6ee",
-    "semantic_hash": "fde927cb861b579bad0e4f2af7fca6ee"
-  },
-  "Tests/Guia_Exposicion.md": {
-    "mtime": 1793088097.997611,
-    "seen": 1793334293.1855924,
-    "ast_hash": "8cc7ee7a25b9fc35088ae2c510c7d550",
-    "semantic_hash": "8cc7ee7a25b9fc35088ae2c510c7d550"
-  },
-  "Tests/Progress Report MIRAI Ricardo_Monrreal.pdf": {
-    "mtime": 1792722905.9873517,
-    "seen": 1793334293.1856282,
-    "ast_hash": "b1a4d5e936a65722d1010d525bfe61d9",
-    "semantic_hash": "b1a4d5e936a65722d1010d525bfe61d9"
-  },
-  "Tests/datasets workflow/Cao2019/h1b_cao2019.py": {
-    "mtime": 1792653899.8066866,
-    "seen": 1793334293.1855288,
-    "ast_hash": "c276f3c7252c296c021c41ca72f72f09",
-    "semantic_hash": "c276f3c7252c296c021c41ca72f72f09"
-  },
-  "Tests/datasets workflow/EEG Dataset 9-10/Demo_processing.py": {
-    "mtime": 1793083621.8807356,
-    "seen": 1793334293.1855373,
-    "ast_hash": "b209940a438023df61d53be586e3994e",
-    "semantic_hash": "b209940a438023df61d53be586e3994e"
-  },
-  "Tests/datasets workflow/EEG-SVRec/h1_svrec.py": {
-    "mtime": 1792563202.2595553,
-    "seen": 1793334293.1855416,
-    "ast_hash": "9466db3790b9a698d925cb8c012ffff7",
-    "semantic_hash": "9466db3790b9a698d925cb8c012ffff7"
-  },
-  "Tests/datasets workflow/ds007537/h1_ds007537.py": {
-    "mtime": 1792552425.5638697,
-    "seen": 1793334293.185545,
-    "ast_hash": "d96e229b35a6c3dff6f2f6269bf277ea",
-    "semantic_hash": "d96e229b35a6c3dff6f2f6269bf277ea"
-  },
-  "Tests/Protocolo_Simulacion_Pipeline.md": {
-    "mtime": 1794377811.3929563,
-    "seen": 1794377822.7537124,
-    "ast_hash": "9a828b85cd260ce6361e565518ff1879",
-    "semantic_hash": ""
-  },
-  "Tests/datasets workflow/Cao2019/results/cao_reporte.txt": {
-    "mtime": 1792653912.731943,
-    "seen": 1793334293.185603,
-    "ast_hash": "2da06cea9bc545b84535344ef95ab409",
-    "semantic_hash": "2da06cea9bc545b84535344ef95ab409"
-  },
-  "Tests/datasets workflow/EEG Dataset 9-10/Guia_Canales_y_Datasets.md": {
-    "mtime": 1792468870.1356778,
-    "seen": 1793334293.185605,
-    "ast_hash": "bfb3a1015613339f3450c19bc7cc741f",
-    "semantic_hash": "bfb3a1015613339f3450c19bc7cc741f"
-  },
-  "Tests/datasets workflow/EEG-SVRec/Reporte_H1_SVRec.md": {
-    "mtime": 1792568563.934555,
-    "seen": 1793334293.1856074,
-    "ast_hash": "d57668f8ca5fdbfcea0de1e4d7dfebe4",
-    "semantic_hash": "d57668f8ca5fdbfcea0de1e4d7dfebe4"
-  },
-  "Tests/datasets workflow/EEG-SVRec/results/svrec_reporte.txt": {
-    "mtime": 1792567593.2427297,
-    "seen": 1793334293.1856098,
-    "ast_hash": "80caa397bfdbc727282ce03f02f32e3b",
-    "semantic_hash": "80caa397bfdbc727282ce03f02f32e3b"
-  },
-  "Tests/datasets workflow/ds007537/Reporte_H1_ds007537.md": {
-    "mtime": 1792486544.9136295,
-    "seen": 1793334293.1856117,
-    "ast_hash": "7482562a99e68cad6d7e6f22ffcbd37f",
-    "semantic_hash": "7482562a99e68cad6d7e6f22ffcbd37f"
-  },
-  "Tests/datasets workflow/ds007537/results/h1_reporte.txt": {
-    "mtime": 1792483264.3657558,
-    "seen": 1793334293.185614,
-    "ast_hash": "ed011de9d8f46e74a62751d9dcadf2d4",
-    "semantic_hash": "ed011de9d8f46e74a62751d9dcadf2d4"
-  },
-  "Tests/datasets workflow/Cao2019/results/cao_fasico_curso.png": {
-    "mtime": 1792653912.6798751,
-    "seen": 1793334293.1856308,
-    "ast_hash": "5c5e4d64a058c128dc19d952988b2bd1",
-    "semantic_hash": "5c5e4d64a058c128dc19d952988b2bd1"
-  },
-  "Tests/datasets workflow/Cao2019/results/cao_trayectorias.png": {
-    "mtime": 1792653914.1774125,
-    "seen": 1793334293.1856327,
-    "ast_hash": "d716316cf00b942dd67642dfb2d26c81",
-    "semantic_hash": "d716316cf00b942dd67642dfb2d26c81"
-  },
-  "Tests/datasets workflow/EEG-SVRec/results/piloto_espectros.png": {
-    "mtime": 1792553878.7227745,
-    "seen": 1793334293.1856353,
-    "ast_hash": "2e85b713d97e3cf1af5fe839469db60f",
-    "semantic_hash": "2e85b713d97e3cf1af5fe839469db60f"
-  },
-  "Tests/datasets workflow/EEG-SVRec/results/svrec_trayectorias.png": {
-    "mtime": 1792567595.2481375,
-    "seen": 1793334293.1856377,
-    "ast_hash": "5fb50f2272d7c1efc9320b8dfe3b84c2",
-    "semantic_hash": "5fb50f2272d7c1efc9320b8dfe3b84c2"
-  },
-  "Tests/datasets workflow/ds007537/results/h1_trayectorias.png": {
-    "mtime": 1792483266.379251,
-    "seen": 1793334293.1856396,
-    "ast_hash": "57f24a09ab4f907c8cf7363653706658",
-    "semantic_hash": "57f24a09ab4f907c8cf7363653706658"
   },
   "Documentaci\u00f3n/Analisis_Scope_v2.md": {
-    "mtime": 1792397667.8765273,
-    "seen": 1793334293.1855826,
-    "ast_hash": "93bae9b71c3c9f372dddad00e9563616",
-    "semantic_hash": "93bae9b71c3c9f372dddad00e9563616"
-  },
-  "Documentaci\u00f3n/Resumen_Sesion_21_10.md": {
-    "mtime": 1793083566.0725126,
-    "seen": 1793334293.1855853,
-    "ast_hash": "dafceb92be1f2884a0bed6bcbd5c9abf",
-    "semantic_hash": "dafceb92be1f2884a0bed6bcbd5c9abf"
-  },
-  "Tests/AURA_Configuracion.md": {
-    "mtime": 1794377803.8745635,
-    "seen": 1794377822.7536926,
-    "ast_hash": "c6be7d385286e331261f39159db10e63",
+    "mtime": 1796200321.8682938,
+    "seen": 1796200427.968621,
+    "ast_hash": "a0b8af011131488d62726bdec45a2bf8",
     "semantic_hash": ""
   },
-  "Tests/HANDOFF_Claude_Code.md": {
-    "mtime": 1793161871.2473142,
-    "seen": 1793334293.1855943,
-    "ast_hash": "2766f8dfb329d2a835e71da5e7e7a13f",
-    "semantic_hash": "2766f8dfb329d2a835e71da5e7e7a13f"
+  "Documentaci\u00f3n/Resumen_Sesion_21_10.md": {
+    "mtime": 1796200361.337363,
+    "seen": 1796200427.9686334,
+    "ast_hash": "7c32bf20e07c00f1fb43b561fefabc4b",
+    "semantic_hash": ""
   },
   "Documentaci\u00f3n/Project Proposal MIRAI Ricardo_Monrreal (1).pdf": {
     "mtime": 1790911394.259096,
@@ -167,166 +35,274 @@
     "ast_hash": "265bbd05a896c36664f5f15c5a502986",
     "semantic_hash": "265bbd05a896c36664f5f15c5a502986"
   },
-  "Tests/simulation_B/check_lsl_stream.py": {
-    "mtime": 1794295699.8584087,
-    "seen": 1794295777.2132485,
-    "ast_hash": "3c9c5e0ef5ead13a74c35399a6f6e48f",
+  "Test/Datasets/Cao2019/h1b_cao2019.py": {
+    "mtime": 1792653899.8066866,
+    "seen": 1796200427.968554,
+    "ast_hash": "c276f3c7252c296c021c41ca72f72f09",
     "semantic_hash": ""
   },
-  "Tests/simulation_B/mock_lsl_streamer.py": {
-    "mtime": 1794379633.7826917,
-    "seen": 1794471788.0016556,
-    "ast_hash": "b46bff3078b7c12a7c1c797644f38651",
+  "Test/Datasets/EEG Dataset 9-10/Demo_processing.py": {
+    "mtime": 1796200322.327087,
+    "seen": 1796200427.9685614,
+    "ast_hash": "2c2b32340bfe89dc79deb127f22d5410",
     "semantic_hash": ""
   },
-  "Tests/simulation_B/realtime_pipeline.py": {
-    "mtime": 1796013278.5926423,
-    "seen": 1796013297.771949,
-    "ast_hash": "ea4e0f3fdb66307acd0f5643f625bf3a",
+  "Test/Datasets/EEG-SVRec/h1_svrec.py": {
+    "mtime": 1792563202.2595553,
+    "seen": 1796200427.9685645,
+    "ast_hash": "9466db3790b9a698d925cb8c012ffff7",
     "semantic_hash": ""
   },
-  "Tests/simulation_B/VERSION_B.md": {
-    "mtime": 1796013278.893876,
-    "seen": 1796013297.7726367,
-    "ast_hash": "769ea12afe0ee2713f205474eb52620a",
+  "Test/Datasets/ds007537/h1_ds007537.py": {
+    "mtime": 1792552425.5638697,
+    "seen": 1796200427.9685674,
+    "ast_hash": "d96e229b35a6c3dff6f2f6269bf277ea",
     "semantic_hash": ""
   },
-  "Tests/simulation_B/requirements.txt": {
-    "mtime": 1794198695.6663728,
-    "seen": 1794198722.6656246,
-    "ast_hash": "9fd59d4d0b73568b0d9fe03d9362b4a0",
-    "semantic_hash": ""
-  },
-  "Tests/simulation_B/spectral_features.py": {
-    "mtime": 1793595947.2878559,
-    "seen": 1793596028.021437,
-    "ast_hash": "456c0d3b58209778cb47c58f41c4ce95",
-    "semantic_hash": ""
-  },
-  "Tests/simulation_B/calibration.py": {
-    "mtime": 1793334887.4652624,
-    "seen": 1793340300.9074173,
-    "ast_hash": "4e8cc643152c05fb50fb901656882b15",
-    "semantic_hash": ""
-  },
-  "Tests/simulation_B/behavior_markers.py": {
+  "Test/Simulation/behavior_markers.py": {
     "mtime": 1794906470.1849778,
-    "seen": 1794906833.421009,
+    "seen": 1796200427.9685695,
     "ast_hash": "fab118c43f57970337aebe5c692a0877",
     "semantic_hash": ""
   },
-  "Tests/simulation_B/jitai.py": {
-    "mtime": 1796011663.1229722,
-    "seen": 1796011882.1986973,
-    "ast_hash": "6025b7a27fd0f904d9393767b5efd169",
+  "Test/Simulation/calibration.py": {
+    "mtime": 1793334887.4652624,
+    "seen": 1796200427.9685724,
+    "ast_hash": "4e8cc643152c05fb50fb901656882b15",
     "semantic_hash": ""
   },
-  "Tests/Diagrama_Pipeline.md": {
-    "mtime": 1795670067.6689093,
-    "seen": 1795670318.7199047,
-    "ast_hash": "e9b9a31e8c5ac6718936ca65cbdc9a6e",
+  "Test/Simulation/check_lsl_stream.py": {
+    "mtime": 1794295699.8584087,
+    "seen": 1796200427.9685745,
+    "ast_hash": "3c9c5e0ef5ead13a74c35399a6f6e48f",
     "semantic_hash": ""
   },
-  "Tests/simulation_B/sesion_aura.py": {
-    "mtime": 1794455626.7086978,
-    "seen": 1794471788.0016763,
-    "ast_hash": "62f24c80d6e9f54a609faeaf4b6e0321",
+  "Test/Simulation/gonogo_db.py": {
+    "mtime": 1796200321.9562695,
+    "seen": 1796200427.9685764,
+    "ast_hash": "b857cd72c2c38141f3f3079af5d2aaa6",
     "semantic_hash": ""
   },
-  "Tests/simulation_B/sesion_aura_web.py": {
-    "mtime": 1795085561.1554637,
-    "seen": 1795085576.018287,
-    "ast_hash": "b42e7ee9ec817508806e4ef230c91336",
-    "semantic_hash": ""
-  },
-  "Tests/Analisis_Semana_Muestra_Regresion.md": {
-    "mtime": 1794196023.403567,
-    "seen": 1794198722.6655564,
-    "ast_hash": "f3e407f255cc822f150da3447ae71be2",
-    "semantic_hash": ""
-  },
-  "Tests/simulation_B/web/sesion_aura.html": {
-    "mtime": 1795085561.1589859,
-    "seen": 1795085576.0183778,
-    "ast_hash": "e9789436a51b25d111a70337565999b8",
-    "semantic_hash": ""
-  },
-  "Tests/simulation_B/semaforo_canales.py": {
-    "mtime": 1794995414.8183265,
-    "seen": 1794995540.9074585,
-    "ast_hash": "4e0ea073c15ed972ff6f60f574156dd7",
-    "semantic_hash": ""
-  },
-  "Tests/simulation_B/gonogo_db.py": {
-    "mtime": 1794825114.4145467,
-    "seen": 1794825304.5824292,
-    "ast_hash": "320ab8da45e8a3bbdf83cbe4db1728db",
-    "semantic_hash": ""
-  },
-  "Tests/simulation_B/test_gonogo.py": {
-    "mtime": 1794985045.3039043,
-    "seen": 1794986023.8425496,
-    "ast_hash": "24a2af4a6672c0cd1fdf28feebe9d764",
-    "semantic_hash": ""
-  },
-  "Tests/Plan_App_GoNoGo.md": {
-    "mtime": 1794827124.5128198,
-    "seen": 1794827132.8956182,
-    "ast_hash": "9ba02be220442ef42898bb050fa498c2",
-    "semantic_hash": ""
-  },
-  "Tests/Script_2nd_Progress_Report.md": {
-    "mtime": 1794536358.1527562,
-    "seen": 1794808532.2401488,
-    "ast_hash": "1460420ac3211e99805a8ea09ef7d5cd",
-    "semantic_hash": ""
-  },
-  "Tests/2nd Progress Report MIRAI Ricardo_Monrreal.pdf": {
-    "mtime": 1794798463.0494766,
-    "seen": 1794808532.2402165,
-    "ast_hash": "423070290549e9e9b3c7a5f688a4ad41",
-    "semantic_hash": ""
-  },
-  "Tests/simulation_B/web/gonogo.html": {
-    "mtime": 1794985635.9130943,
-    "seen": 1794986023.8426228,
-    "ast_hash": "b9b965223e9061d8ec048fb97fe58b09",
-    "semantic_hash": ""
-  },
-  "Tests/simulation_B/replay_offline.py": {
-    "mtime": 1794889627.173895,
-    "seen": 1794889641.8241196,
-    "ast_hash": "1f7c4631ab9aeb44c75368a56e9b6153",
-    "semantic_hash": ""
-  },
-  "Tests/simulation_B/run_simulation.py": {
-    "mtime": 1794889627.1754017,
-    "seen": 1794889641.824123,
-    "ast_hash": "8fd5336996ba1a0863d1be758f34aeaa",
-    "semantic_hash": ""
-  },
-  "Tests/simulation_B/replay_sesion.py": {
-    "mtime": 1794985079.9166083,
-    "seen": 1794986023.842531,
-    "ast_hash": "188073f7eaf8423cfb1814a3632f9765",
-    "semantic_hash": ""
-  },
-  "Tests/simulation_B/grabar_lsl.py": {
+  "Test/Simulation/grabar_lsl.py": {
     "mtime": 1794984023.4404407,
-    "seen": 1794984287.7606654,
+    "seen": 1796200427.9685783,
     "ast_hash": "11600f70f8fe51cbe4df77568d96fc16",
     "semantic_hash": ""
   },
-  "Tests/simulation_B/test_eog.py": {
+  "Test/Simulation/jitai.py": {
+    "mtime": 1796011663.1229722,
+    "seen": 1796200427.9685807,
+    "ast_hash": "6025b7a27fd0f904d9393767b5efd169",
+    "semantic_hash": ""
+  },
+  "Test/Simulation/mock_lsl_streamer.py": {
+    "mtime": 1796200361.2717214,
+    "seen": 1796200427.9685826,
+    "ast_hash": "a1d261b18582badc8aa5649b91887cf7",
+    "semantic_hash": ""
+  },
+  "Test/Simulation/realtime_pipeline.py": {
+    "mtime": 1796200361.2938263,
+    "seen": 1796200427.9685845,
+    "ast_hash": "70358b50875c536dd609cbf0e114c016",
+    "semantic_hash": ""
+  },
+  "Test/Simulation/replay_offline.py": {
+    "mtime": 1796200321.996772,
+    "seen": 1796200427.9685862,
+    "ast_hash": "b16e07131b35842d223d6f363fc28cb7",
+    "semantic_hash": ""
+  },
+  "Test/Simulation/replay_sesion.py": {
+    "mtime": 1796200374.9183466,
+    "seen": 1796200427.9685884,
+    "ast_hash": "ecb1d8996b478e18a2fa4a901f5ed7ef",
+    "semantic_hash": ""
+  },
+  "Test/Simulation/run_simulation.py": {
+    "mtime": 1794889627.1754017,
+    "seen": 1796200427.96859,
+    "ast_hash": "8fd5336996ba1a0863d1be758f34aeaa",
+    "semantic_hash": ""
+  },
+  "Test/Simulation/semaforo_canales.py": {
+    "mtime": 1794995414.8183265,
+    "seen": 1796200427.9685917,
+    "ast_hash": "4e0ea073c15ed972ff6f60f574156dd7",
+    "semantic_hash": ""
+  },
+  "Test/Simulation/sesion_aura.py": {
+    "mtime": 1794455626.7086978,
+    "seen": 1796200427.9685946,
+    "ast_hash": "62f24c80d6e9f54a609faeaf4b6e0321",
+    "semantic_hash": ""
+  },
+  "Test/Simulation/sesion_aura_web.py": {
+    "mtime": 1796200322.0216694,
+    "seen": 1796200427.9685965,
+    "ast_hash": "d4fa53992e646cb8e05dd8499fcd1ea2",
+    "semantic_hash": ""
+  },
+  "Test/Simulation/spectral_features.py": {
+    "mtime": 1796200322.0241485,
+    "seen": 1796200427.9685984,
+    "ast_hash": "b5c33930f0e8576df680e886d5e54e3f",
+    "semantic_hash": ""
+  },
+  "Test/Simulation/test_eog.py": {
     "mtime": 1796013234.5898325,
-    "seen": 1796013297.7721224,
+    "seen": 1796200427.9686003,
     "ast_hash": "b2ff4d5a90a510fcd9884fef9fa6966f",
     "semantic_hash": ""
   },
-  "Tests/simulation_B/test_jitai.py": {
+  "Test/Simulation/test_gonogo.py": {
+    "mtime": 1796200322.0305674,
+    "seen": 1796200427.9686027,
+    "ast_hash": "413d1df733b0a7f35379290ba1adf8f5",
+    "semantic_hash": ""
+  },
+  "Test/Simulation/test_jitai.py": {
     "mtime": 1796011680.9194415,
-    "seen": 1796011882.1987298,
+    "seen": 1796200427.9686043,
     "ast_hash": "1fe0bbfebc40317d55b9c6f0bb402bd8",
+    "semantic_hash": ""
+  },
+  "Documentaci\u00f3n/Guia_Exposicion.md": {
+    "mtime": 1796200361.311149,
+    "seen": 1796200427.9686244,
+    "ast_hash": "6c97a86da377fb3f918fbad38bbc0423",
+    "semantic_hash": ""
+  },
+  "Documentaci\u00f3n/Plan_Avances.md": {
+    "mtime": 1796200361.312153,
+    "seen": 1796200427.968629,
+    "ast_hash": "9c2af74360f5c6e3c0e21098f70de53d",
+    "semantic_hash": ""
+  },
+  "Documentaci\u00f3n/Revision_Literatura_Hipotesis.md": {
+    "mtime": 1792641639.1632674,
+    "seen": 1796200427.9686365,
+    "ast_hash": "fde927cb861b579bad0e4f2af7fca6ee",
+    "semantic_hash": ""
+  },
+  "Documentaci\u00f3n/Script_2nd_Progress_Report.md": {
+    "mtime": 1794536358.1527562,
+    "seen": 1796200427.9686391,
+    "ast_hash": "1460420ac3211e99805a8ea09ef7d5cd",
+    "semantic_hash": ""
+  },
+  "Test/Datasets/Cao2019/results/cao_reporte.txt": {
+    "mtime": 1792653912.731943,
+    "seen": 1796200427.9686468,
+    "ast_hash": "2da06cea9bc545b84535344ef95ab409",
+    "semantic_hash": ""
+  },
+  "Test/Datasets/EEG Dataset 9-10/Guia_Canales_y_Datasets.md": {
+    "mtime": 1796200322.3311112,
+    "seen": 1796200427.9686494,
+    "ast_hash": "8e0e10c8ba0c99d37ee8027035f9ec5a",
+    "semantic_hash": ""
+  },
+  "Test/Datasets/EEG-SVRec/Reporte_H1_SVRec.md": {
+    "mtime": 1792568563.934555,
+    "seen": 1796200427.968652,
+    "ast_hash": "d57668f8ca5fdbfcea0de1e4d7dfebe4",
+    "semantic_hash": ""
+  },
+  "Test/Datasets/EEG-SVRec/results/svrec_reporte.txt": {
+    "mtime": 1792567593.2427297,
+    "seen": 1796200427.9686549,
+    "ast_hash": "80caa397bfdbc727282ce03f02f32e3b",
+    "semantic_hash": ""
+  },
+  "Test/Datasets/ds007537/Reporte_H1_ds007537.md": {
+    "mtime": 1792486544.9136295,
+    "seen": 1796200427.9686575,
+    "ast_hash": "7482562a99e68cad6d7e6f22ffcbd37f",
+    "semantic_hash": ""
+  },
+  "Test/Datasets/ds007537/results/h1_reporte.txt": {
+    "mtime": 1792483264.3657558,
+    "seen": 1796200427.9686596,
+    "ast_hash": "ed011de9d8f46e74a62751d9dcadf2d4",
+    "semantic_hash": ""
+  },
+  "Test/Protocolo/AURA_Configuracion.md": {
+    "mtime": 1796200374.9163396,
+    "seen": 1796200427.9686623,
+    "ast_hash": "c340fdb08036e0b538d4229dd91a71cd",
+    "semantic_hash": ""
+  },
+  "Test/Protocolo/Plan_App_GoNoGo.md": {
+    "mtime": 1796200321.9293835,
+    "seen": 1796200427.9686644,
+    "ast_hash": "5a4cb0431caff7cc4f4e03ec9536a7d0",
+    "semantic_hash": ""
+  },
+  "Test/Protocolo/Protocolo_Simulacion_Pipeline.md": {
+    "mtime": 1796200321.940094,
+    "seen": 1796200427.9686668,
+    "ast_hash": "51f908b9c833d6a12a9c72124f08947b",
+    "semantic_hash": ""
+  },
+  "Test/Simulation/VERSION_B.md": {
+    "mtime": 1796200322.0399835,
+    "seen": 1796200427.9686697,
+    "ast_hash": "27fd22a09fe390e37f5899e184d014d7",
+    "semantic_hash": ""
+  },
+  "Test/Simulation/requirements.txt": {
+    "mtime": 1794198695.6663728,
+    "seen": 1796200427.968672,
+    "ast_hash": "9fd59d4d0b73568b0d9fe03d9362b4a0",
+    "semantic_hash": ""
+  },
+  "Test/Simulation/web/gonogo.html": {
+    "mtime": 1796200322.066384,
+    "seen": 1796200427.9686763,
+    "ast_hash": "dce2a9a13337aa79ec1de92ba7bab2ed",
+    "semantic_hash": ""
+  },
+  "Test/Simulation/web/sesion_aura.html": {
+    "mtime": 1795085561.1589859,
+    "seen": 1796200427.9686794,
+    "ast_hash": "e9789436a51b25d111a70337565999b8",
+    "semantic_hash": ""
+  },
+  "Documentaci\u00f3n/2nd Progress Report MIRAI Ricardo_Monrreal.pdf": {
+    "mtime": 1794798463.0494766,
+    "seen": 1796200427.968684,
+    "ast_hash": "423070290549e9e9b3c7a5f688a4ad41",
+    "semantic_hash": ""
+  },
+  "Test/Datasets/Cao2019/results/cao_fasico_curso.png": {
+    "mtime": 1792653912.6798751,
+    "seen": 1796200427.9687068,
+    "ast_hash": "5c5e4d64a058c128dc19d952988b2bd1",
+    "semantic_hash": ""
+  },
+  "Test/Datasets/Cao2019/results/cao_trayectorias.png": {
+    "mtime": 1792653914.1774125,
+    "seen": 1796200427.9687102,
+    "ast_hash": "d716316cf00b942dd67642dfb2d26c81",
+    "semantic_hash": ""
+  },
+  "Test/Datasets/EEG-SVRec/results/piloto_espectros.png": {
+    "mtime": 1792553878.7227745,
+    "seen": 1796200427.968713,
+    "ast_hash": "2e85b713d97e3cf1af5fe839469db60f",
+    "semantic_hash": ""
+  },
+  "Test/Datasets/EEG-SVRec/results/svrec_trayectorias.png": {
+    "mtime": 1792567595.2481375,
+    "seen": 1796200427.9687161,
+    "ast_hash": "5fb50f2272d7c1efc9320b8dfe3b84c2",
+    "semantic_hash": ""
+  },
+  "Test/Datasets/ds007537/results/h1_trayectorias.png": {
+    "mtime": 1792483266.379251,
+    "seen": 1796200427.9687197,
+    "ast_hash": "57f24a09ab4f907c8cf7363653706658",
     "semantic_hash": ""
   }
 }

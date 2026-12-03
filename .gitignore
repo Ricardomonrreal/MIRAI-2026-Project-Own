@@ -8,7 +8,6 @@
 **/*.bdf
 **/*.cnt
 **/*.mat
-Tests/Recordings/
 
 # === Caché de procesamiento intermedio (los agregados finales sí se conservan) ===
 **/results/cache/
@@ -17,7 +16,6 @@ Tests/Recordings/
 **/results/tonico_n_final/
 
 # === Caché interna de Graphify (se conservan graph.json, GRAPH_REPORT.md y graph.html) ===
-Tests/simulation_B/graphify-out/cache
 graphify-out/cache/
 graphify-out/2026-*/
 
@@ -28,10 +26,11 @@ graphify-out/2026-*/
 Thumbs.db
 
 # === Registros de sesiones del pipeline en tiempo real ===
-Tests/simulation/runs/
-Tests/simulation_B/runs/
+Test/Simulation/runs/
 
 # === Base de datos de la tarea Go/NoGo (resultados de participantes) ===
-Tests/simulation_B/data/
+Test/Simulation/data/
 
-Tests/Analisis/
+Test/Analisis/
+
+Test/Datasets/

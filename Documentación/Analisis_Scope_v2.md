@@ -5,7 +5,7 @@
 
 ---
 
-## 0. Estado actual de `/Tests`
+## 0. Estado actual de `/Test`
 
 | Elemento | Qué es | Observación |
 |---|---|---|
