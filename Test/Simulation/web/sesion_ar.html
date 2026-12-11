@@ -1,0 +1,555 @@
+<!doctype html>
+<!-- 7 dic: layout 2 (visor protagonista) y sin cronómetro en el encabezado.
+     4 dic: segundo tablero, para la sesión con el Quest (ruta /ar-dashboard). El tablero de siempre (/) no cambia.
+     Se queda: encabezado (reloj, ventanas válidas, ruido), sesión con la calibración de Zα, semáforo de electrodos y
+     registro. Nuevo: el biomarcador de la neuroadaptación (Zα, alfa periódica), las activaciones del JITAI en el visor
+     y la vista del visor (ar.html?espejo=1). Sin etapas, sin Go/NoGo y sin θ: el plan es baseline → scroll. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AURA AR Session</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Raleway:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --coral: #e07c62; --sky: #e2f4f9; --blue: #1e7093; --white: #ffffff; --ink: #123548; --muted: #5e7e8d;
+    --line: #d3e7ee; --blue-soft: #d4ebf3; --coral-soft: #fbe6df; --err: #c4553a; --orange: #ff8a1f;
+    --g: #2f9e6e; --y: #e0a82e; --r: var(--err);
+    --radius: clamp(18px, 1.3vw, 28px); --gap: clamp(12px, 1.1vw, 24px); --pad: clamp(18px, 1.4vw, 30px);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--sky); color: var(--ink); font: 14px/1.45 "Raleway", "Segoe UI", system-ui, sans-serif; }
+  .log, .log * { font-family: Consolas, "Cascadia Mono", "Courier New", monospace !important; }
+  button, input, select { font: inherit; color: inherit; }
+  .app { padding: clamp(10px, 1.2vw, 28px) clamp(16px, 1.5vw, 40px) var(--gap); }
+
+  /* encabezado y KPI (como el tablero de siempre) */
+  .head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 0 0 calc(var(--gap) * .6); flex-wrap: wrap; }
+  .head > div { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+  h1 { font-size: clamp(22px, 1vw + 14px, 34px); margin: 0; letter-spacing: -.5px; }
+  .conn { display: flex; align-items: center; gap: 8px; background: var(--white); border-radius: 999px; padding: 9px 16px; font-size: 13px; color: var(--muted); }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--coral); } .dot.on { background: var(--blue); }
+  .kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gap); margin: 0 0 var(--gap); }
+  .kpi .lab { color: var(--muted); font-size: 13px; }
+  .kpi .val { display: flex; align-items: baseline; gap: 8px; margin-top: 2px; min-width: 0; }
+  .kpi .big { font-size: 26px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 0 0 auto; max-width: 100%; }
+  .pill:empty { display: none; }
+  .pill { flex: 0 100 auto; background: var(--white); border-radius: 999px; padding: 2px 10px; font-size: 12px; color: var(--muted);
+          white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+
+  /* tarjetas */
+  .grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap); }
+  .card { background: var(--white); border-radius: var(--radius); padding: var(--pad); min-width: 0; }
+  .card .kicker { color: var(--muted); font-size: 12px; }
+  .card h2 { font-size: 18px; margin: 2px 0 12px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .row.stack { flex-direction: column; align-items: stretch; }
+  .bgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .bgrid .btn { padding-inline: 8px; } .bgrid .wide { grid-column: 1 / -1; }
+  .fields { display: grid; gap: 10px; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 12px; }
+  label.f { display: flex; flex-direction: column; justify-content: flex-end; gap: 4px; font-size: 12px; color: var(--muted); min-width: 0; margin-bottom: 8px; }
+  input[type=text], select { border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; background: var(--white); min-width: 0; width: 100%; }
+  input[type=text]:focus, select:focus { outline: 2px solid var(--blue); outline-offset: -1px; }
+  .btn { border: 0; border-radius: 999px; padding: 9px 16px; cursor: pointer; background: var(--blue-soft); color: var(--blue); font-weight: 600; font-size: 13px; }
+  .btn.primary { background: var(--blue); color: var(--white); } .btn.danger { background: var(--coral-soft); color: var(--err); }
+  .btn:disabled { opacity: .38; cursor: default; }
+  .note { margin-top: 10px; font-size: 13px; color: var(--muted); }
+  .ok { color: var(--blue); } .err { color: var(--err); } .warn { color: var(--coral); }
+  .blk { background: var(--sky); border-radius: 14px; padding: 10px 12px; margin: 12px 0 8px; }
+  .blk b { display: block; font-size: 16px; } .blk span { font-size: 12px; color: var(--muted); }
+  .blk.soon span { color: var(--err); font-weight: 700; }
+
+  /* semáforo */
+  .elec { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-bottom: 6px; }
+  .el { display: flex; align-items: center; gap: 6px; background: var(--sky); border-radius: 12px; padding: 6px 7px; min-width: 0; }
+  .el i, .legend i { flex: none; width: 14px; height: 14px; border-radius: 50%; background: var(--line); }
+  .el b { font-size: 13px; } .el > span { min-width: 0; }
+  .el small { display: block; font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+  .el.g i, .legend .g i { background: var(--g); } .el.y i, .legend .y i { background: var(--y); } .el.r i, .legend .r i { background: var(--r); }
+  .el.g { background: #e3f4ec; } .el.y { background: #fbf1da; } .el.r { background: var(--coral-soft); }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 11px; color: var(--muted); margin-bottom: 10px; }
+  .legend span { display: flex; align-items: center; gap: 5px; } .legend i { width: 10px; height: 10px; }
+
+  /* biomarcador de la neuroadaptación: Zα */
+  #bio { display: flex; flex-direction: column; }
+  .za { display: flex; align-items: baseline; gap: 14px; color: var(--coral); flex-wrap: wrap; }
+  .za .sym { font-size: 52px; line-height: 1; font-weight: 500; white-space: nowrap; }
+  .za .num { font-size: 34px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .za .st { font-size: 13px; font-weight: 600; border-radius: 999px; padding: 3px 12px; background: var(--sky); color: var(--muted); }
+  .za .st.hi { background: var(--coral-soft); color: var(--err); } .za .st.mid { background: #fbf1da; color: #9a6a00; }
+  .za .st.lo { background: #e3f4ec; color: var(--g); }
+  .bsub { font-size: 12px; color: var(--muted); margin-top: 4px; }
+  #za-sp { display: block; width: 100%; flex: 1; min-height: 70px; margin-top: 10px; background: #f6fbfd; border-radius: 12px; }
+  #za-sp polyline { fill: none; stroke: var(--coral); stroke-width: 1.6; vector-effect: non-scaling-stroke; }
+  #za-sp line { vector-effect: non-scaling-stroke; }
+  .thr { display: flex; gap: 14px; font-size: 11px; color: var(--muted); margin-top: 6px; flex-wrap: wrap; }
+  .thr i { display: inline-block; width: 14px; height: 0; border-top: 2px dashed; vertical-align: middle; margin-right: 4px; }
+
+  /* activaciones */
+  #acts { display: flex; flex-direction: column; min-height: 0; }
+  .astat { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-bottom: 10px; }
+  .astat span { display: flex; flex-direction: column; background: var(--sky); border-radius: 12px; padding: 6px 10px; min-width: 0; }
+  .astat small { font-size: 11px; color: var(--muted); } .astat b { font-size: 20px; font-variant-numeric: tabular-nums; }
+  .alist { flex: 1; overflow: auto; min-height: 120px; display: flex; flex-direction: column; gap: 6px; }
+  .act { border-radius: 12px; padding: 8px 10px; background: #f6fbfd; border-left: 4px solid var(--line); font-size: 12px; }
+  .act.n1 { border-left-color: var(--orange); } .act.n2 { border-left-color: var(--blue); }
+  .act.on { background: var(--coral-soft); }
+  .act .t { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; font-weight: 700; }
+  .act .t span:last-child { font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .act .d { color: var(--muted); overflow-wrap: anywhere; }
+  .act .tag { display: inline-block; border-radius: 999px; padding: 0 8px; margin-left: 6px; font-size: 11px; font-weight: 600;
+              background: var(--blue-soft); color: var(--blue); }
+  .act .tag.test { background: #fbf1da; color: #9a6a00; }
+  .empty { color: var(--muted); font-size: 13px; }
+
+  /* vista del visor */
+  #visor { display: flex; flex-direction: column; min-height: 0; }
+  .vhead { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+  .frame { position: relative; flex: 1; min-height: 220px; aspect-ratio: 4 / 3; border-radius: 16px; overflow: hidden; background: #0e1316; }
+  .frame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+  .frame video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
+  .frame .lvl { position: absolute; top: 10px; left: 12px; background: rgba(0, 0, 0, .55); color: #fff; border-radius: 999px;
+                padding: 3px 12px; font-size: 12px; font-weight: 600; pointer-events: none; }
+
+  /* tarjeta con pestañas: Session · Electrodes · Log */
+  #panel { display: flex; flex-direction: column; min-height: 0; }
+  .phead { display: flex; align-items: center; gap: 10px; }
+  .phead .blk { flex: 1; margin: 0; min-width: 0; }
+  .phead .blk span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .phead .btn { flex: none; min-width: 9.5em; }
+  .tabs { display: flex; gap: 4px; margin: 10px 0; border-bottom: 1px solid var(--line); }
+  .tabs button { border: 0; background: none; padding: 7px 14px 8px; cursor: pointer; font-weight: 600; font-size: 13px; color: var(--muted);
+                 border-bottom: 3px solid transparent; margin-bottom: -1px; display: flex; align-items: center; gap: 6px; border-radius: 8px 8px 0 0; }
+  .tabs button[aria-selected=true] { color: var(--blue); border-bottom-color: var(--blue); }
+  .tabs button:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
+  .tabs button.alert { background: var(--coral-soft); color: var(--err); }
+  .tabs i { width: 9px; height: 9px; border-radius: 50%; display: none; }
+  .tabs i.g, .tabs i.y, .tabs i.r, .tabs i.warn, .tabs i.err { display: inline-block; }
+  .tabs i.g { background: var(--g); } .tabs i.y { background: var(--y); } .tabs i.r, .tabs i.err { background: var(--r); }
+  .tabs i.warn { background: var(--coral); }
+  .log { height: clamp(160px, 30vh, 420px); overflow: auto; background: #f6fbfd; border-radius: 16px; padding: 10px 12px;
+         font: 12px/1.55 Consolas, monospace; white-space: pre; }
+
+  @media (max-width: 900px) { .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 720px) {
+    .app { padding: 12px 16px 32px; } .grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+    .card { padding: 16px; } .log { white-space: pre-wrap; overflow-wrap: anywhere; }
+  }
+  /* Computadora (7 dic, layout 2 · visor protagonista): todo en una pantalla.
+     Columna izquierda: vista del visor a todo lo alto. Derecha: Zα · Activaciones · pestañas (Session, Electrodes, Log). */
+  @media (min-width: 1024px) and (hover: hover) and (pointer: fine) {
+    .app { height: 100vh; height: 100dvh; display: flex; flex-direction: column; }
+    .grid { flex: 1; min-height: 0; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+            grid-template-rows: minmax(0, .75fr) minmax(0, 1fr) minmax(0, 1.25fr); }
+    #verif .elec { grid-template-columns: repeat(8, minmax(0, 1fr)); }  /* los 8 en una fila: Start monitor sin scroll */
+    #verif .fields { margin-bottom: 8px; } #verif label.f { margin-bottom: 0; } .legend { margin-bottom: 8px; }
+    #visor { grid-column: 1; grid-row: 1 / 4; } #bio { grid-column: 2; grid-row: 1; }
+    #acts { grid-column: 2; grid-row: 2; } #panel { grid-column: 2; grid-row: 3; }
+    .frame { aspect-ratio: auto; }
+    #bio, #acts { overflow: hidden; } #bio .kicker, #acts .kicker { display: none; }
+    /* Zα en dos columnas: valor y umbrales a la izquierda, la curva de la sesión a la derecha a todo lo alto */
+    #bio { display: grid; grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); grid-template-rows: auto auto auto 1fr;
+           column-gap: 18px; }
+    #bio > * { grid-column: 1; }
+    #za-sp { grid-column: 2; grid-row: 1 / 5; margin-top: 0; height: 100%; min-height: 0; }
+    #bio .thr { align-self: end; } #bio h2 { margin-bottom: 4px; } .za .sym { font-size: 44px; }
+    .tp:not([hidden]) { flex: 1; overflow: auto; display: flex; flex-direction: column; }
+    #registro .log { flex: 1; height: auto; min-height: 60px; }
+  }
+  @media (min-width: 1024px) and (hover: hover) and (pointer: fine) and (max-height: 820px) {
+    :root { --gap: 10px; --pad: 14px; }
+    .app { padding-top: 8px; padding-bottom: 10px; } .head { margin-bottom: 4px; }
+    .kpis { margin-bottom: 8px; } .kpi .big { font-size: 20px; } .card h2 { font-size: 16px; margin: 0 0 6px; }
+    .btn { padding: 6px 12px; font-size: 12px; } input[type=text], select { padding: 5px 10px; } label.f { margin-bottom: 4px; }
+    .za .sym { font-size: 40px; } .za .num { font-size: 26px; } .blk { padding: 6px 10px; } .tabs { margin: 6px 0; }
+    /* laptop 1366×768: sin la leyenda del semáforo (el color de cada canal se explica al pasar el ratón) ni la de ▲ */
+    #verif .legend, #bio .thr span:last-child { display: none; }
+    .grid { grid-template-rows: minmax(0, .75fr) minmax(0, .85fr) minmax(0, 1.4fr); }  /* más alto para las pestañas */
+  }
+  @media (pointer: coarse) { .btn { min-height: 44px; } input[type=text] { min-height: 44px; font-size: 16px; } }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="head">
+    <div>
+      <h1>AR session</h1>
+      <div class="conn"><span class="dot" id="dot"></span><span id="conn">Connecting to the server…</span></div>
+    </div>
+  </div>
+
+  <section class="kpis">
+    <div class="kpi"><div class="lab">Valid windows · last 10</div><div class="val"><span class="big" id="k-val">—</span><span class="pill" id="k-val-s"></span></div></div>
+    <div class="kpi"><div class="lab">Valid windows · session avg</div><div class="val"><span class="big" id="k-avg">—</span><span class="pill" id="k-avg-s"></span></div></div>
+    <div class="kpi"><div class="lab">Noise</div><div class="val"><span class="big" id="k-noise">—</span><span class="pill" id="k-noise-s"></span></div></div>
+  </section>
+
+  <main class="grid">
+    <section class="card" id="visor">
+      <div class="vhead">
+        <div><div class="kicker" id="v-kick">Simulated: same 3D scene as the Quest over a drawn room · Real view needs the Quest cast to this PC</div>
+          <h2 style="margin: 2px 0 0">Headset view</h2></div>
+        <div class="row">
+          <button class="btn primary" id="b-real" title="Open espejo_quest.bat (scrcpy) or the Meta cast, then pick the 'Visor Quest' window or the cast tab">Real view (cast)</button>
+          <button class="btn" data-ar="0">Off</button>
+        </div>
+      </div>
+      <!-- 7 dic: vista real = la transmisión de Meta (Cast → Computer, horizon.meta.com/casting) capturada con
+           getDisplayMedia: passthrough + capas AR tal como las ve el participante. Sin ella, el espejo simulado. -->
+      <div class="frame"><iframe id="espejo" src="/ar?espejo=1" title="Headset view"></iframe>
+        <video id="real" autoplay muted playsinline hidden></video><div class="lvl" id="v-lvl">Nothing shown</div></div>
+      <div class="note" id="ar-lbl"></div>
+    </section>
+
+    <section class="card" id="bio">
+      <div class="kicker">Neuroadaptation biomarker · drives the JITAI</div>
+      <h2>Periodic alpha · Zα</h2>
+      <div class="za"><span class="sym"><span id="za-ar">·</span>α</span><span class="num" id="za-v">—</span>
+        <span class="st" id="za-st">waiting</span></div>
+      <div class="bsub" id="za-sub">—</div>
+      <svg id="za-sp" viewBox="0 0 100 40" preserveAspectRatio="none"></svg>
+      <div class="thr"><span><i style="color: var(--err)"></i>N1 on · Z ≥ 1.5 for 5 s</span>
+        <span><i style="color: var(--g)"></i>off · Z &lt; 1.0</span><span>▲ activations (N1 · N2)</span></div>
+    </section>
+
+    <section class="card" id="acts">
+      <div class="kicker">JITAI → Quest · one row per activation</div>
+      <h2>Activations</h2>
+      <div class="note" id="ar-q" style="margin: 0 0 8px">AR headset: —</div>
+      <div class="astat">
+        <span><small>N1 · halo</small><b id="a-1">0</b></span>
+        <span><small>N2 · pause</small><b id="a-2">0</b></span>
+      </div>
+      <div class="alist" id="alist"><div class="empty">No activations yet.</div></div>
+    </section>
+
+    <!-- 7 dic, layout 2: sesión, electrodos y registro en pestañas. El bloque actual y Continue quedan siempre a la vista;
+         la pestaña Electrodes lleva el peor color del semáforo y se marca si un canal se pone rojo con otra pestaña abierta. -->
+    <section class="card" id="panel">
+      <div class="phead">
+        <div class="blk" id="blk"><b id="blk-n">Block: —</b><span id="blk-s">Start the session first</span></div>
+        <button class="btn primary" id="b-next">Continue</button>
+        <button class="btn primary" id="b-play" hidden>▶ Play replay</button>
+      </div>
+      <div class="tabs" role="tablist">
+        <button role="tab" data-tab="ses" aria-selected="true">Session</button>
+        <button role="tab" data-tab="verif" aria-selected="false">Electrodes <i id="t-verif"></i></button>
+        <button role="tab" data-tab="registro" aria-selected="false">Log <i id="t-registro"></i></button>
+      </div>
+      <div class="tp" id="ses" role="tabpanel">
+        <div class="fields">
+          <label class="f">Participant code
+            <input type="text" id="p-codigo" placeholder="P01" maxlength="16" autocomplete="off" spellcheck="false"></label>
+          <label class="f">Zα calibration
+            <select id="p-cal">
+              <option value="baseline">v1 · Baseline (rest)</option>
+              <option value="scroll">v2 · First 3 min of scroll + moving base</option>
+            </select></label>
+        </div>
+        <div class="row">
+          <button class="btn primary" id="b-start">Start session</button>
+          <button class="btn" id="b-stop">Stop</button>
+          <button class="btn danger" id="b-abort_ses">Abort</button>
+          <button class="btn" id="b-rep">Report</button>
+          <button class="btn" id="b-clear">Clear log</button>
+        </div>
+        <div class="note">Plan: baseline 2 min → scrolling 45 min.</div>
+        <div class="note" id="rep-note"></div>
+      </div>
+      <div class="tp" id="verif" role="tabpanel" hidden>
+        <div class="fields">
+          <label class="f">Stream<input type="text" id="p-name"></label>
+          <label class="f">source_id prefix<input type="text" id="p-sid"></label>
+        </div>
+        <div class="elec" id="elec"></div>
+        <div class="legend"><span class="g"><i></i>σ ≤ 15 µV</span><span class="y"><i></i>15–25 µV or a few &gt; 150 µV</span>
+          <span class="r"><i></i>&gt; 25 µV, flat, rail or ≥ 50 % &gt; 150 µV</span></div>
+        <div class="row">
+          <button class="btn primary" id="b-mon">Start monitor</button>
+          <button class="btn" id="b-mon_stop">Stop monitor</button>
+          <span class="note" id="mon-lbl" style="margin: 0">Monitor off</span>
+        </div>
+      </div>
+      <div class="tp" id="registro" role="tabpanel" hidden><div class="log" id="log"></div></div>
+    </section>
+  </main>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const AR_PLAN = "0 bloque:baseline 120 bloque:scroll", AR_DUR = "2820";  // baseline 2 min + scroll 45 min, sin Go/NoGo
+const Z_ON = 1.5, Z_OFF = 1.0;  // = jitai.py CONFIG z_on / z_off
+const CODE_OK = /^[A-Za-z0-9_-]{1,16}$/;
+const BTNS = ["mon", "mon_stop", "start", "stop", "abort_ses", "rep", "clear", "next"];
+const CHANNELS = ["Fp1", "F3", "Fz", "F4", "Cz", "Pz", "O1", "O2"];
+const COLOR = { g: "good", y: "fair", r: "bad" };
+const NOMBRE = { 1: "N1 · halo", 2: "N2 · breathing pause" };
+const RESP = { salir: "left the pause" };
+let S = null, base = null, connected = false;
+const fmt = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+
+let audio = null;
+document.addEventListener("click", () => { audio = audio || new AudioContext(); }, { once: true });
+function bell() {
+  if (!audio) return;
+  const o = audio.createOscillator(), g = audio.createGain();
+  o.frequency.value = 880; g.gain.setValueAtTime(0.25, audio.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + 0.35);
+  o.connect(g).connect(audio.destination); o.start(); o.stop(audio.currentTime + 0.35);
+}
+
+async function post(url, body) {
+  let r;
+  try {
+    r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
+  } catch { alert("No connection to the server: the action was not sent."); return {}; }
+  const d = await r.json().catch(() => ({ error: `Server error (${r.status})` }));
+  if (d.error) alert(d.error);
+  return d;
+}
+const val = id => $(id).value.trim();
+
+$("b-mon").onclick = () => post("/api/semaforo/iniciar", { name: val("p-name"), sid: val("p-sid") });
+$("b-mon_stop").onclick = () => post("/api/semaforo/detener");
+$("b-start").onclick = () => {
+  const codigo = val("p-codigo");
+  if (!CODE_OK.test(codigo)) { $("p-codigo").focus(); return alert("Enter the participant code (e.g. P01) before starting."); }
+  if (!S.ar.quest && !confirm("The Quest is not connected: the interventions will not be seen. Start anyway?")) return;
+  if (!confirm("Is Aura already recording (red button)?")) return;
+  post("/api/sesion/iniciar", { name: val("p-name"), sid: val("p-sid"), cal: $("p-cal").value, iaf: S.params.iaf,
+                                per: S.params.per, dur: AR_DUR, plan: AR_PLAN, codigo });
+};
+$("b-stop").onclick = () => {
+  if (S.running.includes("pipeline") && confirm("Stop the session? The pipeline will write its report.")) post("/api/sesion/detener");
+};
+$("b-abort_ses").onclick = () => {
+  const run = S.running.filter(t => t !== "semaforo");
+  if (!run.length && S.blk.i == null) return alert("No session process is running.");
+  if (confirm(`Force-close the running processes (${run.join(", ") || "session waiting for baseline"})?`)) post("/api/abortar");
+};
+$("b-next").onclick = () => {
+  if (S.blk.i === S.blk.t.length && !confirm("End the session? The pipeline will write its report.")) return;
+  post("/api/bloque/siguiente");
+};
+// 7 dic: replay_sesion.py --esperar. El EEG grabado empieza con Play; antes se conectan el Quest y su transmisión.
+function faltan() {
+  return [S.blk.i === 0 ? "" : "session ready", S.ar.quest ? "" : "Quest connected", real ? "" : "live view of the headset"]
+    .filter(Boolean);
+}
+$("b-play").onclick = () => {
+  const f = faltan();
+  if (f.length && !confirm(`Still missing: ${f.join(", ")}. Play the replay anyway?`)) return;
+  post("/api/replay/play");
+};
+$("b-rep").onclick = () => post("/api/reporte/abrir");
+$("b-clear").onclick = () => {
+  if (confirm("Clear the log and the last session's data from the dashboard? Files in runs/ are kept.")) post("/api/sesion/limpiar");
+};
+document.querySelectorAll("[data-ar]").forEach(b => b.onclick = () => post("/api/ar/prueba", { nivel: +b.dataset.ar }));
+
+// ---------- vista real del visor (7 dic): la transmisión de Meta capturada desde otra pestaña o ventana ----------
+// El Quest se transmite a horizon.meta.com/casting (Cast → Computer) en otra pestaña; aquí se elige esa pestaña y su
+// video reemplaza al espejo simulado. Si se deja de compartir (o se cierra esa pestaña), vuelve el simulado.
+// getDisplayMedia solo existe en contexto seguro: en esta PC por http://localhost, no desde otro equipo por http://IP.
+let real = null;
+const KICK_SIM = $("v-kick").textContent;
+function pararReal() {
+  if (real) real.getTracks().forEach(t => t.stop());
+  real = null; $("real").srcObject = null; $("real").hidden = true;
+  $("b-real").textContent = "Real view (cast)"; $("v-kick").textContent = KICK_SIM;
+}
+$("b-real").onclick = async () => {
+  if (real) return pararReal();
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia)
+    return alert("The real view only works in this PC's browser at http://localhost:8000/ar-dashboard.");
+  try {
+    real = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 30 }, audio: false, selfBrowserSurface: "exclude" });
+  } catch { real = null; return; }  // canceló el selector
+  $("real").srcObject = real; $("real").hidden = false;
+  real.getVideoTracks()[0].addEventListener("ended", pararReal);
+  $("b-real").textContent = "Simulated view";
+  $("v-kick").textContent = "Real view · headset mirror (passthrough + AR layers)";
+};
+
+// ---------- pestañas (7 dic): Session · Electrodes · Log ----------
+let tab = "ses";
+function abrir(t) {
+  tab = t;
+  document.querySelectorAll("[data-tab]").forEach(b => {
+    const on = b.dataset.tab === t;
+    b.setAttribute("aria-selected", on); $(b.dataset.tab).hidden = !on;
+    if (on) b.classList.remove("alert");
+  });
+  if (t === "registro") { $("t-registro").className = ""; $("log").scrollTop = $("log").scrollHeight; }
+}
+document.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => abrir(b.dataset.tab));
+
+function addLog(text, cls) {
+  const el = $("log"), stick = el.scrollTop + el.clientHeight >= el.scrollHeight - 30;
+  const d = document.createElement("div"); d.textContent = text; if (cls) d.className = cls;
+  el.appendChild(d);
+  if (stick) el.scrollTop = el.scrollHeight;
+  // Con otra pestaña abierta, un aviso o error del registro se marca en la pestaña Log.
+  if (tab !== "registro" && (cls === "err" || cls === "warn") && $("t-registro").className !== "err") $("t-registro").className = cls;
+}
+
+function kpi(id, k) {
+  const [txt, cls] = S.status[k], i = k === "Noise" ? txt.indexOf(" → ") : txt.indexOf(" ");
+  $("k-" + id).textContent = i < 0 ? txt : txt.slice(0, i); $("k-" + id).className = "big " + cls; $("k-" + id).title = txt;
+  $("k-" + id + "-s").textContent = i < 0 ? "" : txt.slice(i + (k === "Noise" ? 3 : 1));
+}
+
+// ---------- Zα: valor actual, zona respecto a los umbrales del JITAI y su curva en la sesión ----------
+function bioRender() {
+  const b = (S.bio || {}).alpha, z = b ? b.z : null, cal = (S.params || {}).cal === "scroll" ? "v2 · scroll" : "v1 · baseline";
+  $("za-ar").textContent = z == null ? "·" : z >= 0.5 ? "↑" : z <= -0.5 ? "↓" : "→";
+  $("za-v").textContent = z == null ? "—" : `${z >= 0 ? "+" : ""}${z.toFixed(2)}`;
+  // v2: Zα es NaN hasta 3 min (SCROLL_CAL_S) después de empezar el scroll; cuenta regresiva con el reloj de la sesión
+  let calTxt = "calibrating";
+  if (b && z == null && (S.params || {}).cal === "scroll") {
+    const iS = (S.plan || []).findIndex(p => p[1] === "scroll"), tS = ((S.blk || {}).t || [])[iS];
+    const el = base == null ? null : base.el + (base.run ? (performance.now() - base.at) / 1000 : 0);
+    const left = tS ? 180 - ((el ?? tS[0]) - tS[0]) : null;
+    calTxt = !tS ? "until scroll + 3 min" : left > 0 ? `Zα in ${fmt(left)}` : "finishing";
+  }
+  const st = !b ? ["waiting", ""] : z == null ? [calTxt, ""] : z >= Z_ON ? ["above N1 threshold", "hi"]
+           : z >= Z_OFF ? ["between thresholds", "mid"] : ["below threshold", "lo"];
+  $("za-st").textContent = st[0]; $("za-st").className = "st " + st[1];
+  $("za-sub").textContent = `Calibration ${cal}` + (b && b.per != null ? ` · α_per ${b.per.toFixed(2)} dB` : "");
+  // −2…+4 en 40 unidades de alto: Y = 40 · (4 − z) / 6
+  const Y = z => (40 * (4 - Math.max(-2, Math.min(4, z))) / 6).toFixed(1);
+  const span = Math.max(S.dur || 1, ...(S.hist || []).map(p => p[0]));
+  const pts = (S.hist || []).filter(p => p[2] != null).map(p => `${(100 * p[0] / span).toFixed(1)},${Y(p[2])}`);
+  const tk = (S.ivs || []).map(([t, l]) => `<text x="${(100 * t / span).toFixed(1)}" y="39" font-size="4" text-anchor="middle"
+     fill="${l === 1 ? "#ff8a1f" : "#1e7093"}">▲</text>`).join("");
+  $("za-sp").innerHTML = `<line x1="0" x2="100" y1="${Y(0)}" y2="${Y(0)}" stroke="#d3e7ee"/>`
+    + `<line x1="0" x2="100" y1="${Y(Z_ON)}" y2="${Y(Z_ON)}" stroke="#c4553a" stroke-dasharray="2 2"/>`
+    + `<line x1="0" x2="100" y1="${Y(Z_OFF)}" y2="${Y(Z_OFF)}" stroke="#2f9e6e" stroke-dasharray="2 2"/>`
+    + `<polyline points="${pts.join(" ")}"/>` + tk;
+}
+
+// ---------- activaciones (S.ar.hist: on → mostrado, respuesta, off) ----------
+function actsRender() {
+  const a = S.ar, h = a.hist || [], live = (S.running || []).includes("pipeline");
+  $("ar-q").innerHTML = "";
+  const q = document.createElement("span");
+  q.textContent = a.quest ? "AR headset connected" + (a.lat != null ? ` · last ${a.lat} ms · p95 ${a.lat_p95} ms (n ${a.n})` : "")
+                          : "AR headset not connected";
+  q.className = a.quest ? "ok" : "err"; $("ar-q").appendChild(q);
+  [1, 2].forEach(n => { $("a-" + n).textContent = h.filter(x => x.nivel === n && !x.prueba).length; });
+  const L = $("alist"); L.innerHTML = "";
+  if (!h.length) { L.innerHTML = `<div class="empty">No activations yet.</div>`; }
+  [...h].reverse().forEach(x => {
+    const d = document.createElement("div"), on = x.dur == null;
+    d.className = `act n${x.nivel}` + (on ? " on" : "");
+    d.innerHTML = `<div class="t"><span></span><span></span></div><div class="d"></div><div class="d"></div>`;
+    const t = d.querySelectorAll(".t span"), dd = d.querySelectorAll(".d");
+    t[0].textContent = NOMBRE[x.nivel];
+    if (x.prueba) { const g = document.createElement("span"); g.className = "tag test"; g.textContent = "test"; t[0].appendChild(g); }
+    t[1].textContent = x.hora;
+    dd[0].textContent = `Why: ${x.motivo}`;
+    dd[1].textContent = [x.lat != null ? `shown in ${x.lat} ms` : a.quest ? "not confirmed by the Quest yet" : "Quest not connected",
+      x.resp ? RESP[x.resp] : null,
+      on ? "showing now" : `${fmt(x.dur)} · ended: ${x.fin}`].filter(Boolean).join(" · ");
+    L.appendChild(d);
+  });
+  $("v-lvl").textContent = a.activo ? `Showing ${NOMBRE[a.activo]}` : "Nothing shown";
+  $("ar-lbl").textContent = live ? "Test buttons are off while the session runs."
+    : a.quest ? "Test each level with the participant before Start session."
+    : "Restart the server with --lan and open /ar on the Quest.";
+  document.querySelectorAll("[data-ar]").forEach(b => b.disabled = !connected || !a.quest || live);
+}
+
+function render(full) {
+  if (full) { $("p-name").value = S.params.name; $("p-sid").value = S.params.sid; $("p-codigo").value = S.params.codigo;
+              $("p-cal").value = S.params.cal; }
+  BTNS.forEach(k => { $("b-" + k).disabled = !connected || !S.btn[k]; });
+  $("p-cal").disabled = !S.btn.start;
+  $("mon-lbl").textContent = S.mon_lbl[0]; $("mon-lbl").className = "note " + S.mon_lbl[1];
+  $("elec").innerHTML = CHANNELS.map(c => {
+    const [col, sd, pct] = (S.chan || {})[c] || [];
+    const txt = !col ? "—" : sd == null ? "no data" : `${sd.toFixed(0)} µV · ${pct}%`;
+    return `<div class="el ${col || ""}" title="${c}: ${col ? COLOR[col] + " · " + txt : "monitor off"}"><i></i><span><b>${c}</b><small>${txt}</small></span></div>`;
+  }).join("");
+  // Pestaña Electrodes: el peor color del semáforo; si un canal se pone rojo con otra pestaña abierta, se marca.
+  const cols = Object.values(S.chan || {}).map(v => v[0]), peor = ["r", "y", "g"].find(c => cols.includes(c)) || "";
+  const btnEl = document.querySelector('[data-tab="verif"]');
+  if (peor === "r" && $("t-verif").className !== "r" && tab !== "verif") btnEl.classList.add("alert");
+  if (peor !== "r") btnEl.classList.remove("alert");
+  $("t-verif").className = peor;
+  $("rep-note").innerHTML = S.btn.rep ? `Report ready · <a href="/api/reporte" target="_blank" style="color:var(--blue)">view it in the browser</a>` : "";
+  kpi("noise", "Noise");
+  const vw = S.status["Valid windows"][0].match(/^(\d+%) last 10 · avg (\d+%) over (\d+) windows/);
+  $("k-val").textContent = vw ? vw[1] : "—"; $("k-val-s").textContent = vw ? "1 s windows" : "";
+  $("k-avg").textContent = vw ? vw[2] : "—"; $("k-avg-s").textContent = vw ? `${vw[3]} windows` : "";
+  base = S.clock == null ? null : { el: S.clock, at: performance.now(), run: !S.paused };
+  bioRender(); actsRender();
+}
+
+// ---------- bloque actual (sin la lista de etapas): nombre, tiempo que queda y Continue ----------
+function tick() {
+  if (!S) return;
+  const B = S.blk || { i: null, t: [] }, el = base == null ? null : base.el + (base.run ? (performance.now() - base.at) / 1000 : 0);
+  const L = S.label || {}, names = (S.plan || []).map(p => p[1]), lab = i => L[names[i]] || names[i];
+  const dur = i => (i + 1 < S.plan.length ? S.plan[i + 1][0] : S.dur) - S.plan[i][0];
+  let n = "Block: —", s = S.aborted ? "Aborted" : "Start the session first", soon = false, btn = "Continue";
+  if (B.i != null) {
+    const run = B.i < B.t.length && B.t[B.i] != null;
+    if (run) {
+      const left = B.t[B.i][0] + dur(B.i) - el;
+      n = lab(B.i); s = `${fmt(Math.max(0, left))} left · then ` + (B.i + 1 < B.t.length ? lab(B.i + 1) : "end");
+      soon = left < 15; btn = "Block running…";
+      if (el != null && el < 160 && !S.frozen) s += " · calibration: stay still";
+    } else if (B.i < B.t.length) {
+      n = "Waiting for Continue"; s = `Next: ${lab(B.i)} · ${(S.action || {})[names[B.i]] || ""}`; soon = true; btn = `Start ${lab(B.i)}`;
+    } else { n = "Blocks finished"; s = "Continue ends the session (report)"; soon = true; btn = "End session"; }
+  }
+  const espera = S.replay && !S.replay.play;
+  if (espera) {
+    const ok = (c, t) => (c ? "✓ " : "✗ ") + t;
+    n = `Replay ${S.replay.codigo} · waiting for Play`; soon = true;
+    s = [ok(B.i === 0, "session"), ok(S.ar.quest, "Quest"), ok(real, "live view")].join(" · ");
+  }
+  $("b-play").hidden = !espera; $("b-next").hidden = espera; $("b-play").disabled = !connected;
+  $("blk-n").textContent = n; $("blk-s").textContent = s; $("blk").className = "blk" + (soon ? " soon" : "");
+  $("b-next").textContent = btn;
+}
+setInterval(tick, 250);
+
+// ---------- conexión en vivo (como el tablero de siempre) ----------
+let es = null, retryTimer = null, attempt = 0, lastMsg = 0;
+function setConn(on, txt) { connected = on; $("dot").classList.toggle("on", on); $("conn").textContent = txt; if (S) render(false); }
+function connect() {
+  clearTimeout(retryTimer);
+  if (es) es.close();
+  es = new EventSource("/api/eventos");
+  lastMsg = Date.now();
+  const on = (name, fn) => es.addEventListener(name, e => { lastMsg = Date.now(); fn(e); });
+  on("full", e => {
+    attempt = 0; S = JSON.parse(e.data);
+    $("log").innerHTML = ""; S.log.forEach(([t, c]) => addLog(t, c));
+    setConn(true, "Server connected"); render(true);
+  });
+  on("state", e => { S = JSON.parse(e.data); render(false); });
+  on("log", e => { const [t, c] = JSON.parse(e.data); addLog(t, c); });
+  on("clear", () => { $("log").innerHTML = ""; $("t-registro").className = ""; });
+  on("bell", bell);
+  on("gng", () => {});
+  on("ping", () => {});
+  es.onerror = () => { es.close(); es = null; retryLater(); };
+}
+function retryLater() {
+  const wait = Math.min(5, 1 + attempt++);
+  setConn(false, `No connection to the server · retrying in ${wait} s`);
+  clearTimeout(retryTimer); retryTimer = setTimeout(connect, wait * 1000);
+}
+setInterval(() => { if (es && Date.now() - lastMsg > 25000) { es.close(); es = null; retryLater(); } }, 5000);
+window.addEventListener("online", () => { if (!connected) connect(); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden && !connected) connect(); });
+connect();
+window.addEventListener("beforeunload", e => { if (S && S.running.length) e.preventDefault(); });
+</script>
+</body>
+</html>

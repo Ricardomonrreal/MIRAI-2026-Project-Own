@@ -65,13 +65,15 @@ LABEL = {"baseline": "Baseline", "gonogo_pre": "Go/NoGo · pre", "scroll": "Scro
 STATUS = ("Quality", "Calibration", "Valid windows", "Noise", "Blinks", "Blink threshold", "Intervention")
 # Frases fijas del pipeline, calibration.py y jitai.py que llegan a los estados (no al registro). Orden: frases largas
 # antes que sus partes. ponytail: lista a mano; si se agregan mensajes nuevos en esos scripts, añadirlos aquí.
-EN = [("SESIÓN DETENIDA", "SESSION STOPPED"), ("calibración abortada", "calibration aborted"),
+EN = [("CALIBRACIÓN EN EL SCROLL", "SCROLL CALIBRATION"), ("sin base móvil", "no moving base"),
+      ("base móvil de", "moving base of"), ("del scroll", "of scroll"), ("SESIÓN DETENIDA", "SESSION STOPPED"), ("calibración abortada", "calibration aborted"),
       ("sin canales válidos en la ROI", "no valid channels in the ROI"), ("ventanas válidas", "valid windows"),
       ("menos de", "fewer than"), ("extensiones de", "extensions of"), ("tras", "after"),
       ("canales malos", "bad channels"), ("ninguno", "none"), ("fases AURA", "AURA phases"), ("primeros", "first"),
       ("(el del período anterior)", "(previous period's)"), ("parpadeos", "blinks"), ("umbral", "threshold"),
-      ("cue de conciencia", "awareness cue"), ("fricción", "friction"), ("pausa restaurativa", "restorative pause"),
-      ("eventos de conducta en", "behavior events in"), ("sin eventos de conducta", "without behavior events"),
+      ("cue de conciencia", "awareness cue"), ("pausa restaurativa", "restorative pause"),
+      ("salió de la pausa antes", "left the pause early"), ("pausa terminada", "pause finished"),
+      ("N1 repetido en", "repeated N1 in"),
       ("durante", "for"), ("invalida", "invalidates")]
 
 
@@ -95,7 +97,7 @@ class Session:
         self._aborted = False
         self._mon_stopped = False
         self.log = []  # [(texto, clase)] — se borra al iniciar la sesión
-        self.params = {"name": "AURA", "sid": "AuraLSL-", "iaf": "10", "dur": PROTOCOL_DUR, "per": "420",
+        self.params = {"name": "AURA", "sid": "AuraLSL-", "cal": "baseline", "iaf": "10", "dur": PROTOCOL_DUR, "per": "420",
                        "plan": PROTOCOL_PLAN, "codigo": ""}
         self.valid = []  # % válidas de cada grupo de 10 ventanas (disjuntos): su media es el promedio de la sesión
         # Biomarcadores en tiempo real (10 nov): theta tónica y alfa periódica, último valor (dB) y Z frente al baseline;
@@ -112,6 +114,19 @@ class Session:
         # gng_hasta = hasta cuándo (time.monotonic) hay un bloque corriendo en el teléfono; gng_ult = resumen del último.
         self.gng_subs, self.gng = [], {"codigo": None, "sesion": None, "iniciada": False}
         self.gng_hasta, self.gng_ult = 0.0, None
+        # Visor AR (3 dic, PLAN_AR_QUEST.md): colas SSE del Quest, nivel que muestra, id del último evento y los ids
+        # de los eventos de prueba (sus respuestas no mandan marcadores al pipeline).
+        self.ar_subs, self.ar_activo, self.ar_id, self.ar_pruebas = [], None, 0, set()
+        # Fase 3: ar_t = {id: time.monotonic() al mandarlo}; ar_lat = ms de cada evento hasta que el Quest avisa
+        # que lo mostró (mandar → dibujar, sin el pipeline; la latencia completa la da revisar_ar.py).
+        self.ar_t, self.ar_lat = {}, []
+        # 4 dic, tablero AR (/ar-dashboard): ar_espejo = colas SSE de la vista del visor del tablero (reciben lo mismo que
+        # el Quest, pero no cuentan como Quest ni responden); ar_hist = una fila por activación (on → mostrado, respuesta,
+        # off), se borra con Start session.
+        self.ar_espejo, self.ar_hist = [], []
+        # 7 dic: replay_sesion.py --esperar lanza el servidor con --replay <código>: la sesión queda lista pero el EEG
+        # no corre (ni Continue) hasta el Play del tablero AR, para tener antes el Quest y su transmisión.
+        self.replay = None  # {"codigo", "play"}
         # Bloques manuales (17 nov): blocks = [(nombre, duración s)]; bt = [inicio, fin] real de cada uno (s de la
         # sesión; None = sin empezar); idx = bloque que corre o espera Continue (len = fin; None = sin sesión).
         # 18 nov: el reloj que ve el investigador solo corre dentro de los bloques (pausas = reloj parado): act = s
@@ -130,8 +145,56 @@ class Session:
                 "elapsed": None if self.t_start is None else time.monotonic() - self.t_start,
                 "clock": None if self.t_start is None else self.clock(), "paused": self.blk_t0 is None,
                 "running": [t for t, p in self.procs.items() if p.poll() is None],
-                "run_dir": self.run_dir,
-                "gng": {"telefonos": len(self.gng_subs), "urls": GNG_URLS, "bloque": self.gng_ult, "tipo": TIPO}}
+                "run_dir": self.run_dir, "replay": self.replay,
+                "gng": {"telefonos": len(self.gng_subs), "urls": GNG_URLS, "bloque": self.gng_ult, "tipo": TIPO},
+                "ar": {"quest": len(self.ar_subs), "urls": AR_URLS, "activo": self.ar_activo,
+                       "lat": self.ar_lat[-1] if self.ar_lat else None,
+                       "lat_p95": sorted(self.ar_lat)[int(0.95 * (len(self.ar_lat) - 1))] if self.ar_lat else None,
+                       "n": len(self.ar_lat), "hist": self.ar_hist[-100:]}}
+
+    def ar_conexion(self, on):
+        """Quest conectado / desconectado (Fase 3: aguante de 45 min). Con sesión, también a eventos.csv."""
+        self.add_log(f"[ar] Quest {'connected' if on else 'disconnected'} ({len(self.ar_subs)} open)",
+                     "" if on else "warn")
+        if "behavior" in self.running():
+            self.marker(f"ar:{'conectado' if on else 'desconectado'}")
+
+    def ar_emit(self, nivel, estado, motivo, prueba=False):
+        """Manda un cambio de nivel al Quest (evento 'nivel'). Devuelve el id del evento."""
+        self.ar_id += 1
+        self.ar_t[self.ar_id] = time.monotonic()
+        if prueba:
+            self.ar_pruebas.add(self.ar_id)
+        if estado == "on":
+            self.ar_activo = nivel
+            self.ar_hist.append({"id": self.ar_id, "hora": time.strftime("%H:%M:%S"), "t0": time.monotonic(),
+                                 "nivel": nivel, "motivo": motivo, "prueba": prueba, "lat": None, "resp": None,
+                                 "dur": None, "fin": None})
+        else:
+            if self.ar_activo == nivel:
+                self.ar_activo = None
+            if (h := self.ar_abierta()) and h["nivel"] == nivel:
+                h["dur"], h["fin"] = round(time.monotonic() - h["t0"]), motivo
+        ev = {"id": self.ar_id, "nivel": nivel, "estado": estado, "motivo": motivo, "prueba": prueba}
+        self.emit("nivel", ev, self.ar_subs)
+        self.emit("nivel", ev, self.ar_espejo)
+        return self.ar_id
+
+    def ar_abierta(self):
+        """La activación que sigue encendida (fila de ar_hist sin fin), o None."""
+        return self.ar_hist[-1] if self.ar_hist and self.ar_hist[-1]["dur"] is None else None
+
+    def ar_prueba(self, nivel):
+        """Botón Probar AR: solo sin pipeline (no ensucia una sesión). 0 = apagar lo que se muestre."""
+        if "pipeline" in self.running():
+            return "Test AR only before starting or after finishing the session."
+        if not self.ar_subs:
+            return "No AR headset is connected."
+        if self.ar_activo:
+            self.ar_emit(self.ar_activo, "off", "prueba", True)
+        if nivel:
+            self.ar_emit(nivel, "on", "prueba", True)
+        self.add_log(f"[ar] Test: {'level ' + str(nivel) if nivel else 'off'}")
 
     def clock(self):
         """Segundos de sesión contados solo dentro de los bloques: entre bloques (esperando Continue) no avanza."""
@@ -192,6 +255,8 @@ class Session:
             gdb.run_dir(self.gng["sesion"], self.run_dir)  # la sesión de la base queda enlazada con la carpeta del pipeline
         elif line.startswith("Chequeo de calidad"):
             self.set_status("Quality", en(line.split(":", 1)[1].strip()), "err" if "malos ['Fp1'" in line else "")
+        elif "CALIBRACIÓN EN EL SCROLL" in line:  # 3 dic: v2, Zα recalibrada con los primeros 3 min del scroll
+            self.set_status("Calibration", en(line.strip()), "ok")
         elif "CALIBRACIÓN CONGELADA" in line:
             self.frozen = True
             self.set_status("Calibration", en(line.strip().replace("CALIBRACIÓN CONGELADA", "frozen")), "ok")
@@ -201,6 +266,8 @@ class Session:
             self.set_status("Intervention", en(line.split(">>>", 1)[1].strip().replace("NIVEL", "LEVEL")))
             if (lv := re.search(r"NIVEL (\d) ON", line)) and self.t_start is not None:
                 self.ivs.append([round(time.monotonic() - self.t_start), int(lv.group(1))])
+            if lv := re.search(r"NIVEL (\d) (ON|OFF) · [^·]* · (.*)", line):  # 3 dic: al Quest
+                self.ar_emit(int(lv.group(1)), lv.group(2).lower(), lv.group(3).strip())
         if m := re.search(r"válidas\(últ\. 10\)=(\d+)%", line):
             self.valid.append(int(m.group(1)))
             self.set_status("Valid windows", f"{m.group(1)}% last 10 · avg {sum(self.valid) / len(self.valid):.0f}% "
@@ -243,6 +310,8 @@ class Session:
             self.mon_lbl = (("Monitor off", "") if self._mon_stopped
                             else (f"Monitor exited (code {code}): see the log", "err"))
         elif tag == "pipeline":
+            if self.ar_activo:  # el pipeline ya no apagará lo que muestra el Quest
+                self.ar_emit(self.ar_activo, "off", "fin de la sesión")
             self.stop_proc("behavior")
             self.stop_rec()
             self.close_blocks()
@@ -343,7 +412,7 @@ class Session:
 
     def can_next(self):
         """Continue: con un bloque esperando; el primero, antes de lanzar los procesos; los demás, con el pipeline vivo."""
-        if self.idx is None or self.blk_running():
+        if self.idx is None or self.blk_running() or (self.replay and not self.replay["play"]):
             return False
         if self.idx == 0:
             return not any(t in self.running() for t in ("pipeline", "behavior"))
@@ -428,7 +497,8 @@ class Session:
                 # Sin --seconds: la sesión dura lo que tarden los bloques; termina con el último Continue o Stop.
                 self.launch("pipeline", [
                     "realtime_pipeline.py", "--name", self.params["name"], "--source-id", self.params["sid"],
-                    "--iaf", self.params["iaf"], "--parpadeo-periodo", self.params["per"]])
+                    "--iaf", self.params["iaf"], "--parpadeo-periodo", self.params["per"],
+                    "--calibracion", self.params["cal"]])  # 3 dic: v1 baseline / v2 scroll + base móvil
                 self.push_state()
 
         # El pipeline busca MIRAI_Behavior 2 s al arrancar: el stream de conducta tiene que existir antes.
@@ -439,7 +509,9 @@ class Session:
         codigo = str(p.get("codigo", "")).strip().upper()
         if not CODIGO.fullmatch(codigo):
             return "Enter the participant code (letters, digits, - or _; e.g. P01) before starting."
-        self.params.update({k: str(p[k]) for k in ("name", "sid", "iaf", "dur", "per", "plan") if k in p})
+        if p.get("cal", "baseline") not in ("baseline", "scroll"):
+            return "Calibration must be baseline or scroll."
+        self.params.update({k: str(p[k]) for k in ("name", "sid", "cal", "iaf", "dur", "per", "plan") if k in p})
         self.params["codigo"] = codigo
         tok = self.params["plan"].split()
         try:
@@ -457,6 +529,7 @@ class Session:
         self.emit("clear", None)
         self.plan, self.dur, self.frozen = plan, dur, False
         self.run_dir, self.valid, self.bio, self.hist, self.ivs = None, [], {}, [], []
+        self.ar_hist = []  # las pruebas de antes de la sesión no entran
         self.session_aborted = False
         self.btn.update(start=False, rep=False, stop=True, abort_ses=True, clear=False)
         for k in self.status:
@@ -483,6 +556,7 @@ class Session:
         self.plan, self.dur, self.frozen, self.t_start = [], 0.0, False, None
         self.blocks, self.bt, self.bw, self.idx, self.act, self.blk_t0 = [], [], [], None, 0.0, None
         self.run_dir, self.valid, self.bio, self.hist, self.ivs = None, [], {}, [], []
+        self.ar_hist = []
         self.session_aborted = False
         self.gng_ult = None
         self.btn["rep"] = False
@@ -509,18 +583,25 @@ app = Flask(__name__, static_folder=None)
 TOKEN = None  # solo con --lan: acceso completo al tablero desde la red
 TEL = None  # solo con --lan: clave corta del teléfono, que solo abre la tarea Go/NoGo
 GNG_URLS = []  # enlaces cortos de la tarea Go/NoGo para el teléfono (solo con --lan)
+QUEST = None  # solo con --lan: clave corta del visor AR, que solo abre /ar y sus rutas
+AR_URLS = []
 
 
 @app.before_request
 def check_token():
     """Con --lan, cualquiera en la red podría lanzar o detener procesos: se exige el token impreso en la terminal.
     El teléfono entra con un enlace corto, <IP>:<puerto>/<clave>: la clave se le queda guardada un año y solo le abre
-    la tarea Go/NoGo (/gng y /api/gng/…), no el tablero ni sus acciones. Por eso puede ser corta y fácil de teclear."""
-    if TEL and request.path == f"/{TEL}":
-        qs = request.query_string.decode()  # p. ej. ?demo=practica
-        resp = redirect("/gng" + (f"?{qs}" if qs else ""))
-        resp.set_cookie("tel", TEL, max_age=365 * 86400, httponly=True, samesite="Strict")
-        return resp
+    la tarea Go/NoGo (/gng y /api/gng/…), no el tablero ni sus acciones. Por eso puede ser corta y fácil de teclear.
+    El Quest igual, con su propia clave: solo /ar, /vendor/ y /api/ar/… (no el botón de prueba)."""
+    for clave, cookie, destino in ((TEL, "tel", "/gng"), (QUEST, "quest", "/ar")):
+        if clave and request.path == f"/{clave}":
+            qs = request.query_string.decode()  # p. ej. ?demo=practica
+            resp = redirect(destino + (f"?{qs}" if qs else ""))
+            resp.set_cookie(cookie, clave, max_age=365 * 86400, httponly=True, samesite="Strict")
+            return resp
+    if (QUEST and request.cookies.get("quest") == QUEST and request.path.startswith(("/ar", "/vendor/", "/api/ar/"))
+            and request.path != "/api/ar/prueba"):
+        return None
     if TOKEN is None or request.remote_addr in ("127.0.0.1", "::1"):
         return None
     if request.args.get("token") == TOKEN or request.cookies.get("token") == TOKEN:
@@ -546,6 +627,12 @@ def index():
     return send_from_directory(os.path.join(HERE, "web"), "sesion_aura.html")
 
 
+@app.get("/ar-dashboard")
+def ar_dashboard():
+    """4 dic: segundo tablero para la sesión con el Quest (sin Go/NoGo ni etapas): web/sesion_ar.html."""
+    return send_from_directory(os.path.join(HERE, "web"), "sesion_ar.html")
+
+
 @app.get("/api/estado")
 def estado():
     with S.lock:
@@ -558,8 +645,10 @@ def sse(subs, first):
     with S.lock:
         subs.append(q)
         head = first()
-        if subs is S.gng_subs:
-            S.push_state()  # el dashboard muestra si hay un teléfono conectado
+        if subs is S.ar_subs:
+            S.ar_conexion(True)
+        if subs is not S.subs:  # teléfono o Quest: el dashboard muestra si hay uno conectado
+            S.push_state()
 
     def stream():
         try:
@@ -573,7 +662,9 @@ def sse(subs, first):
         finally:
             with S.lock:
                 subs.remove(q)
-                if subs is S.gng_subs:
+                if subs is S.ar_subs:
+                    S.ar_conexion(False)
+                if subs is not S.subs:  # teléfono o Quest: el dashboard muestra si hay uno conectado
                     S.push_state()
 
     return Response(stream(), mimetype="text/event-stream", headers={"Cache-Control": "no-cache"})
@@ -607,9 +698,81 @@ def sesion_iniciar():
     return act(lambda: S.start_session(request.get_json()))
 
 
+@app.post("/api/replay/play")
+def replay_play():
+    """7 dic: Play del replay (tablero AR); replay_sesion.py lo ve en /api/estado y empieza a mandar el EEG."""
+    def play():
+        if not S.replay or S.replay["play"]:
+            return "No replay is waiting for Play."
+        S.replay["play"] = True
+        S.add_log(f"[replay] Play: {S.replay['codigo']} starts (headset {'connected' if S.ar_subs else 'NOT connected'})", "ok")
+    return act(play)
+
+
 @app.post("/api/bloque/siguiente")
 def bloque_siguiente():
     return act(S.next_block)
+
+
+@app.get("/ar")
+def ar_app():
+    """Página del visor (PLAN_AR_QUEST.md). Con --lan el Quest entra con su clave corta: <IP>:<puerto>/<clave>."""
+    return send_from_directory(os.path.join(HERE, "web"), "ar.html")
+
+
+@app.get("/vendor/<path:f>")
+def vendor(f):
+    return send_from_directory(os.path.join(HERE, "web", "vendor"), f)
+
+
+@app.get("/api/ar/eventos")
+def ar_eventos():
+    """Canal del Quest: 'estado' al conectarse (nivel que debe mostrar) y 'nivel' en cada cambio."""
+    # Con un nivel activo, el último evento es su "on" (el "off" del anterior sale antes): id = el de ese evento.
+    # ?espejo=1: la vista del visor del tablero (misma página ar.html): no cuenta como Quest.
+    return sse(S.ar_espejo if request.args.get("espejo") else S.ar_subs, lambda: "event: estado\ndata: " + json.dumps(
+        {"activo": S.ar_activo, "id": S.ar_id, "prueba": S.ar_id in S.ar_pruebas}) + "\n\n")
+
+
+@app.post("/api/ar/respuesta")
+def ar_respuesta():
+    """Respuesta del visor a la escalera del JITAI: salir (de la pausa de N2; 7 dic: sin tarjeta, ya no hay continuar /
+    pausa) llega al pipeline como marcador ar:salir por MIRAI_Behavior; mostrado / cerrado (+ nivel) solo se registran
+    (ar:mostrado:<n>, para la latencia). Las respuestas a un evento de prueba no mandan marcador: el servidor apaga."""
+    p = request.get_json(silent=True) or {}
+    r, nivel, prueba = p.get("respuesta"), p.get("nivel"), p.get("id") in S.ar_pruebas
+    if r not in ("salir", "mostrado", "cerrado"):
+        return jsonify({"ok": False, "error": "respuesta: salir | mostrado | cerrado"}), 400
+    if r in ("mostrado", "cerrado") and nivel not in (1, 2):
+        return jsonify({"ok": False, "error": "nivel: 1 | 2"}), 400
+    m = f"ar:{r}" + (f":{nivel}" if r in ("mostrado", "cerrado") else "")
+    with S.lock:
+        lat = None
+        if r == "mostrado" and p.get("id") in S.ar_t:  # mandar → dibujado en el Quest
+            lat = round((time.monotonic() - S.ar_t.pop(p["id"])) * 1000)
+            S.ar_lat.append(lat)
+            if (h := S.ar_abierta()) and h["id"] == p["id"]:
+                h["lat"] = lat
+        if r == "salir" and (h := S.ar_abierta()):
+            h["resp"] = r
+        S.emit("respuesta", {"respuesta": r, "id": p.get("id")}, S.ar_espejo)  # la vista del tablero cierra al momento
+        if not prueba:
+            S.marker(m)
+        elif r == "salir" and S.ar_activo:
+            S.ar_emit(S.ar_activo, "off", "prueba", True)
+        if r not in ("mostrado", "cerrado") or prueba:  # mostrado/cerrado reales: solo a eventos.csv, no al registro
+            S.add_log(f"[ar] {m}" + (" (test)" if prueba else "") + (f" · {lat} ms" if lat is not None else ""))
+        S.push_state()
+    return jsonify({"ok": True})
+
+
+@app.post("/api/ar/prueba")
+def ar_prueba():
+    """Botón Probar AR del tablero: {nivel: 1 | 2, o 0 para apagar}."""
+    n = (request.get_json(silent=True) or {}).get("nivel")
+    if n not in (0, 1, 2):
+        return jsonify({"error": "nivel: 0 | 1 | 2"}), 400
+    return act(lambda: S.ar_prueba(n))
 
 
 @app.post("/api/sesion/detener")
@@ -752,29 +915,78 @@ def guardado(nombre, nuevo):
         return f.read().strip()
 
 
+def certificado(ips, carpeta=os.path.join(HERE, "data")):
+    """HTTPS del Quest (3 dic, Fase 2): WebXR solo corre en una página segura. Certificado autofirmado en data/,
+    válido para localhost y las IPs de esta PC; se rehace solo si cambian las IPs (el Quest vuelve a pedir que se
+    acepte el aviso). Devuelve (cert, key) para ssl_context."""
+    import datetime
+    import ipaddress
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.x509.oid import NameOID
+    cert, key = os.path.join(carpeta, "cert.pem"), os.path.join(carpeta, "key.pem")
+    quiero = {ipaddress.ip_address(i) for i in ips}
+    if os.path.exists(cert) and os.path.exists(key):
+        with open(cert, "rb") as f:
+            san = x509.load_pem_x509_certificate(f.read()).extensions.get_extension_for_class(x509.SubjectAlternativeName)
+        if quiero <= set(san.value.get_values_for_type(x509.IPAddress)):
+            return cert, key
+    k = ec.generate_private_key(ec.SECP256R1())
+    nombre = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "MIRAI AR")])
+    ahora = datetime.datetime.now(datetime.timezone.utc)
+    c = (x509.CertificateBuilder().subject_name(nombre).issuer_name(nombre).public_key(k.public_key())
+         .serial_number(x509.random_serial_number()).not_valid_before(ahora - datetime.timedelta(days=1))
+         .not_valid_after(ahora + datetime.timedelta(days=825))
+         .add_extension(x509.SubjectAlternativeName([x509.DNSName("localhost"),
+                                                     *[x509.IPAddress(i) for i in sorted(quiero)]]), critical=False)
+         .sign(k, hashes.SHA256()))
+    os.makedirs(carpeta, exist_ok=True)
+    with open(cert, "wb") as f:
+        f.write(c.public_bytes(serialization.Encoding.PEM))
+    with open(key, "wb") as f:
+        f.write(k.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+                                serialization.NoEncryption()))
+    return cert, key
+
+
 def main():
-    global TOKEN, TEL
+    global TOKEN, TEL, QUEST
     ap = argparse.ArgumentParser(description="Sesión AURA en el navegador (servidor local)")
     ap.add_argument("--port", type=int, default=8000)
     ap.add_argument("--lan", action="store_true", help="aceptar conexiones de la red local (con token)")
     ap.add_argument("--db", help="otra base de datos Go/NoGo (pruebas); por defecto data/mirai.db")
+    ap.add_argument("--replay", help="código del replay que espera el Play del tablero AR (lo pasa replay_sesion.py --esperar)")
     a = ap.parse_args()
+    if a.replay:
+        S.replay = {"codigo": a.replay, "play": False}
     if a.db:
         gdb.DB = os.path.abspath(a.db)
     gdb.init()
     atexit.register(S.shutdown)
     host = "127.0.0.1"
     print(f"Sesión AURA: http://localhost:{a.port}")
+    print(f"Sesión con el Quest (tablero AR): http://localhost:{a.port}/ar-dashboard")
     if a.lan:
         host, TOKEN = "0.0.0.0", guardado("token.txt", lambda: secrets.token_urlsafe(8))
         # Clave del teléfono: 6 letras minúsculas y dígitos sin los que se confunden (0/o, 1/l/i), para teclearla.
-        TEL = guardado("telefono.txt", lambda: "".join(secrets.choice("abcdefghjkmnpqrstuvwxyz23456789") for _ in range(6)))
+        clave = lambda: "".join(secrets.choice("abcdefghjkmnpqrstuvwxyz23456789") for _ in range(6))  # noqa: E731
+        TEL = guardado("telefono.txt", clave)
+        QUEST = guardado("quest.txt", clave)  # 3 dic: visor AR
         # Todas las IPv4 de esta PC (Wi-Fi, zona Wi-Fi propia…): el teléfono usa la de la red que comparte con ella.
         ips = sorted({i[4][0] for i in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET)} - {"127.0.0.1"})
+        # 3 dic: el Quest entra por HTTPS en otro puerto (puerto + 443: 8443, o 8453 en el replay) porque WebXR lo
+        # exige; el tablero y el teléfono siguen en HTTP, sin aviso de certificado.
+        hp = a.port + 443
+        from werkzeug.serving import make_server
+        srv = make_server(host, hp, app, threaded=True, ssl_context=certificado(ips))
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
         for ip in ips:
             print(f"Desde la red: http://{ip}:{a.port}/?token={TOKEN}")
             GNG_URLS.append(f"{ip}:{a.port}/{TEL}")  # sin http://: el navegador del teléfono lo pone solo
             print(f"  Go/NoGo en el teléfono: http://{GNG_URLS[-1]}")
+            AR_URLS.append(f"https://{ip}:{hp}/{QUEST}")
+            print(f"  Visor AR (Quest): {AR_URLS[-1]}  (aceptar el aviso del certificado la primera vez)")
     print("Ctrl+C para cerrar el servidor (y los procesos que sigan corriendo).")
     app.run(host=host, port=a.port, threaded=True, debug=False)
 

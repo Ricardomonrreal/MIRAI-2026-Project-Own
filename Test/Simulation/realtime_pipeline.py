@@ -447,8 +447,7 @@ def write_report_md(run, cfg, rep, rep3, rep4, rep5, rep6, rep7, checks, repb=No
         for n in ("theta", "alpha"):
             L.append(f"- {n}: μ {pr[n]['mu']:.2f} dB · σ_Z {pr[n]['sigma_z']:.3f} · RMS(Z) {f(rep5.get(f'z_{n}_rms'), 2)} "
                      f"(media {f(rep5.get(f'z_{n}_media'), 2)}, DE {f(rep5.get(f'z_{n}_sd'), 2)})")
-    L += ["", "## JITAI (Paso 6)", "", f"- Activaciones: N1 {rep6['activaciones'][1]}, N2 {rep6['activaciones'][2]}, "
-          f"N3 {rep6['activaciones'][3]}", "", "| t (s) | Nivel | Estado | Motivo |", "|---|---|---|---|"]
+    L += ["", "## JITAI (Paso 6)", "", f"- Activaciones: N1 {rep6['activaciones'][1]}, N2 {rep6['activaciones'][2]}", "", "| t (s) | Nivel | Estado | Motivo |", "|---|---|---|---|"]
     t0 = rep6["eventos"][0]["ts"] if rep6["eventos"] else 0.0
     L += [f"| {e['ts']:.1f} | {e['nivel']} | {e['estado']} | {e['motivo']} |" for e in rep6["eventos"]]
     if rep7.get("fases"):
@@ -539,6 +538,8 @@ def main():
     p.add_argument("--sigma-factor", type=float, default=1.0, help="factor de σ_suav (Paso 5; lo mide el Paso 7)")
     p.add_argument("--udp-port", type=int, default=5005, help="puerto UDP local de la AR (Paso 6)")
     p.add_argument("--sin-nivel2", action="store_true", help="desactiva el Nivel 2 (escenario H1 ✅ H2 ❌)")
+    p.add_argument("--calibracion", choices=cal.MODOS, default="baseline",
+                   help="Z_α: baseline (v1, calibración en reposo) o scroll (v2, primeros 3 min del scroll + base móvil)")
     p.add_argument("--parpadeo-periodo", type=float, default=BLINK_PERIOD_S,
                    help="s entre recalibraciones del umbral de parpadeo (umbral móvil; 420 = 7 min)")
     p.add_argument("--sin-eog", action="store_true",
@@ -623,7 +624,7 @@ def main():
            "features": {"iaf": a.iaf, "theta_hz": [a.iaf - 6, a.iaf - 2], "alpha_hz": [a.iaf - 2, a.iaf + 2],
                         "roi_theta": [AURA_CHANNELS[i] for i in front], "roi_alpha": [AURA_CHANNELS[i] for i in post],
                         "fit_range_hz": feat.fit_range, "r2_min": 0.75, "psd": "periodograma Hamming por segmento limpio"},
-           "jitai": jcfg, "udp": f"127.0.0.1:{a.udp_port}",
+           "calibracion_version": a.calibracion, "jitai": jcfg, "udp": f"127.0.0.1:{a.udp_port}",
            "parpadeos": {"canal": "Fp1", "banda_hz": BLINK_BAND, "periodo_umbral_s": a.parpadeo_periodo,
                          "umbral": "máx(3 MAD, ½ mediana de las 20 prominencias mayores) de cada período",
                          "ancho_ms": [40, 500], "separacion_s": 0.3, "signo_fp1": fp1_sign} if blk else "sin conteo: Fp1 malo",
@@ -646,7 +647,7 @@ def main():
         beh = [s_ for s_ in pylsl.resolve_byprop("name", "MIRAI_Behavior", timeout=2.0)
                if s_.hostname() == socket.gethostname()]
         beh_inlet = pylsl.StreamInlet(beh[0]) if beh else None
-        print(f"Paso 6: salida LSL 'MIRAI_JITAI' + UDP 127.0.0.1:{a.udp_port} | conducta (Nivel 2): "
+        print(f"Paso 6: salida LSL 'MIRAI_JITAI' + UDP 127.0.0.1:{a.udp_port} | respuestas AR (Niveles 2-3): "
               + (f"'MIRAI_Behavior' ({beh[0].source_id()})" if beh else "sin stream MIRAI_Behavior")
               + (" | Nivel 2 desactivado" if a.sin_nivel2 else ""))
     os.system("")  # activa los colores ANSI en la consola de Windows
@@ -726,7 +727,7 @@ def main():
                               "veto_fp1_tras_ajuste_uv": EOG_GUARD_UV, "b": None, "ts_ajuste": None}
             else:
                 cfg["eog"] = "sin corrección: " + ("--sin-eog" if a.sin_eog else "Fp1 malo" if car else "sin CAR")
-            state["cal"] = cal.Calibration(ts_last, WIN_S, a.sigma_factor)
+            state["cal"] = cal.Calibration(ts_last, WIN_S, a.sigma_factor, a.calibracion)
             for m in markers:
                 if not (a.sin_fases and m[1].startswith("file:")):
                     state["cal"].marker(*m)
@@ -761,6 +762,10 @@ def main():
                   + (f" | Berger {pr['berger_db']:+.1f} dB" if "berger_db" in pr else "") + "\n")
         elif cb.state == "abortada":
             state["stop"] = "calibración abortada: " + cb.msg
+        if cb.aviso:
+            print(f"\n  {cb.aviso}\n")
+            we.writerow([f"{ts_last:.4f}", "calibracion", cb.aviso])
+            cb.aviso = None
         if z is not None:
             zs.append(z)
         if cb.state == "congelada":
@@ -864,6 +869,10 @@ def main():
                     if m[0].startswith("bloque:"):
                         bloques.append((mts, m[0].split(":", 1)[1]))
                         emit_jitai(jt.block(mts, bloques[-1][1]))  # 30 nov: sin JITAI en los bloques gonogo_*
+                        if state["cal"]:  # 3 dic: la calibración v2 necesita saber cuándo empieza el scroll
+                            state["cal"].marker(mts, m[0])
+                        else:
+                            markers.append((mts, m[0]))  # llega antes de crear la calibración: se le pasa al crearla
                     if state["cal"] and state["cal"].state == "congelada":
                         emit_jitai(jt.behavior(mts, m[0]))
     except KeyboardInterrupt:
@@ -905,9 +914,10 @@ def main():
             "parametros": cb.params if cb else None}
     if cb and cb.state == "congelada":
         checks["calibración congelada"] = True
-        checks["μ, σ e IAF sin cambios tras la calibración"] = repr(cb.params) == state["frozen"]
+        checks["μ, σ e IAF sin cambios tras la calibración"] = (
+            repr({k: v for k, v in cb.params.items() if k != "alpha_scroll"}) == state["frozen"])
         for n in ("theta", "alpha"):
-            zz = np.array([z_[n] for z_ in zs])
+            zz = np.array([z_[n] for z_ in zs if z_[n] == z_[n]])  # sin los NaN de la calibración v2
             rep5[f"z_{n}_frac_1_5"] = float(np.mean(np.abs(zz) >= 1.5))
             rep5[f"z_{n}_sd"] = float(zz.std())
             # RMS = √(media² + DE²): el error de μ es un desplazamiento fijo dentro de la sesión que la DE no ve.
@@ -925,16 +935,15 @@ def main():
             k_ = m_.split(":")[1]
             inj.setdefault(k_, []).append(t_)
     rep6 = {"eventos": [{"ts": t_, "nivel": l_, "estado": e_, "motivo": w_} for t_, l_, e_, w_ in jev],
-            "activaciones": {l_: sum(1 for e in jev if e[1] == l_ and e[2] == "on") for l_ in (1, 2, 3)}}
-    for k_, lvl in (("alpha", 1), ("theta", 3)):
+            "activaciones": {l_: sum(1 for e in jev if e[1] == l_ and e[2] == "on") for l_ in (1, 2)}}
+    for k_, lvl in (("alpha", 1),):  # 3 dic: θ ya no dispara niveles
         pares = list(zip(inj.get(k_, [])[::2], inj.get(k_, [])[1::2]))  # cada inyección por separado
         for i_, (t0_, t1_) in enumerate(pares, 1):
             on_ = [e[0] - t0_ for e in jev if e[1] == lvl and e[2] == "on" and t0_ <= e[0] <= t1_ + WIN_S]
             rep6[f"nivel{lvl}_inyeccion{i_}_s"] = on_
             checks[f"nivel {lvl} una vez durante la inyección {i_} de {k_} ({t1_ - t0_:.0f} s, tras la persistencia)"] = (
                 len(on_) == 1 and on_[0] >= jcfg["niveles"][lvl]["persistencia_s"])
-    rep6["nivel1_desplazado_por_nivel3"] = any(e[1] == 1 and e[2] == "off" and "nivel 3" in e[3] for e in jev)
-    rep6["nivel2_apagado"] = any(e[1] == 2 and e[2] == "off" and "sin eventos" in e[3] for e in jev)
+    rep6["nivel1_desplazado_por_nivel2"] = any(e[1] == 1 and e[2] == "off" and "nivel 2" in e[3] for e in jev)
 
     # Paso 7: procesamiento, latencias, recursos, deriva, detección y fases (Berger).
     pm = np.array(proc_ms)
@@ -1050,11 +1059,10 @@ def main():
                   f"|Z| ≥ 1.5 en {rep5[f'z_{n}_frac_1_5']:.1%}")
     elif cb:
         print(f"Calibración (Paso 5)    : {cb.state} {cb.msg}")
-    print(f"JITAI (Paso 6)          : activaciones N1 {rep6['activaciones'][1]}, N2 {rep6['activaciones'][2]}, "
-          f"N3 {rep6['activaciones'][3]} | N1 desplazado por N3: {'sí' if rep6['nivel1_desplazado_por_nivel3'] else 'no'}"
-          f" | N2 apagado por falta de eventos: {'sí' if rep6['nivel2_apagado'] else 'no'}")
+    print(f"JITAI (Paso 6)          : activaciones N1 {rep6['activaciones'][1]}, N2 {rep6['activaciones'][2]}"
+          f" | N1 desplazado por N2: {'sí' if rep6['nivel1_desplazado_por_nivel2'] else 'no'}")
     t_ini = state["t0"] or 0.0  # inicio del registro
-    for k_, lvl in (("alpha", 1), ("theta", 3)):
+    for k_, lvl in (("alpha", 1),):
         for i_, (t0_, t1_) in enumerate(zip(inj.get(k_, [])[::2], inj.get(k_, [])[1::2]), 1):
             secs = [round(x, 1) for x in rep6[f"nivel{lvl}_inyeccion{i_}_s"]]
             print(f"   inyección {k_} {i_}: {t0_ - t_ini:6.1f}–{t1_ - t_ini:6.1f} s del registro | "

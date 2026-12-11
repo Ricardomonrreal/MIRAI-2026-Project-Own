@@ -34,3 +34,10 @@ Test/Simulation/data/
 Test/Analisis/
 
 Test/Datasets/
+# === scrcpy descargado (espejo del Quest, 7 dic) ===
+Test/Simulation/tools/
+
+# === Documentación ===
+Documentación/Final Presentation MIRAI Ricardo_Monrreal.pptx
+Documentación/Progress Report MIRAI Ricardo_Monrreal.pptx
+Documentación/Progress Proposal MIRAI Ricardo_Monrreal.pptx

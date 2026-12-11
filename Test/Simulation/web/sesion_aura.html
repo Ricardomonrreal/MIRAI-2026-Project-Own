@@ -318,6 +318,12 @@
       <!-- 16 nov: código del participante (obligatorio): con él se guardan sus resultados del Go/NoGo -->
       <label class="f" style="margin-bottom: 8px">Participant code
         <input type="text" id="p-codigo" placeholder="P01" maxlength="16" autocomplete="off" spellcheck="false"></label>
+      <!-- 3 dic: versión de la calibración de Zα (realtime_pipeline.py --calibracion) -->
+      <label class="f" style="margin-bottom: 8px">Zα calibration
+        <select id="p-cal">
+          <option value="baseline">v1 · Baseline (rest)</option>
+          <option value="scroll">v2 · First 3 min of scroll + moving base</option>
+        </select></label>
       <div class="row stack">
         <button class="btn primary" id="b-start">Start session</button>
         <button class="btn" id="b-stop">Stop session</button>
@@ -386,6 +392,13 @@
       </div>
       <div class="note" id="g-lbl"></div>
       <div class="row" style="margin-top: 8px"><button class="btn" id="b-practice">Practice block</button></div>
+      <!-- 3 dic: visor AR (PLAN_AR_QUEST.md). Probar solo sin sesión: el servidor rechaza la prueba con el pipeline -->
+      <div class="iv" style="margin: 14px 0 6px"><b>AR headset</b><span id="ar-q">—</span></div>
+      <div class="note" id="ar-lbl"></div>
+      <div class="row" style="margin-top: 8px">
+        <button class="btn" data-ar="1">Test N1</button><button class="btn" data-ar="2">Test N2</button>
+        <button class="btn" data-ar="0">Off</button>
+      </div>
     </section>
 
     <!-- Bloque actual -->
@@ -422,7 +435,7 @@
 <script>
 const $ = id => document.getElementById(id);
 const ARROW_Z = 0.5;  // ponytail: umbral fijo de la flecha (↑/↓ si |Z| ≥ 0.5); ajustar con datos reales
-const PARAMS = ["name", "sid", "iaf", "dur", "per", "plan", "codigo"];
+const PARAMS = ["name", "sid", "cal", "iaf", "dur", "per", "plan", "codigo"];
 const CODE_OK = /^[A-Za-z0-9_-]{1,16}$/;  // el servidor lo pasa a mayúsculas y lo vuelve a validar
 const BTNS = ["mon", "mon_stop", "start", "stop", "abort_ses", "rep", "clear", "next"];
 const CHANNELS = ["Fp1", "F3", "Fz", "F4", "Cz", "Pz", "O1", "O2"];  // orden AURA (mock_lsl_streamer.AURA_CHANNELS)
@@ -511,6 +524,19 @@ function gngRender() {
     : g.urls.length ? `Open on the phone: ${g.urls.join("  or  ")}` : "Restart the server with --lan and open /gng on the phone.";
   $("b-practice").disabled = !connected || !g.telefonos || live;
   $("b-results").disabled = !connected;
+}
+
+// ---------- Visor AR: estado y prueba de los niveles ----------
+document.querySelectorAll("[data-ar]").forEach(b => b.onclick = () => post("/api/ar/prueba", { nivel: +b.dataset.ar }));
+function arRender() {
+  const a = S.ar, live = (S.running || []).includes("pipeline");
+  $("ar-q").textContent = a.quest ? `connected · ${a.activo ? "showing N" + a.activo : "idle"}`
+    + (a.lat != null ? ` · ${a.lat} ms (p95 ${a.lat_p95} ms, n ${a.n})` : "") : "not connected";
+  $("ar-q").className = a.quest ? "ok" : "err";
+  $("ar-lbl").textContent = live ? "Test buttons are off while the session runs."
+    : a.quest ? "Test each level with the participant before Start session."
+    : a.urls.length ? `Open on the Quest: ${a.urls.join("  or  ")}` : "Restart the server with --lan and open /ar on the Quest.";
+  document.querySelectorAll("[data-ar]").forEach(b => b.disabled = !connected || !a.quest || live);
 }
 
 // ---------- Go/NoGo: resultados (ruta /resultados, misma página) ----------
@@ -637,6 +663,7 @@ function render(full) {
 
   bio("t", "theta", 1); bio("a", "alpha", 2);
   gngRender();
+  arRender();
   const [ivt, ivc] = S.status.Intervention;
   $("iv").textContent = ivt; $("iv").className = ivc; $("iv").title = ivt;
   kpi("noise", "Noise");
@@ -744,7 +771,7 @@ function updateStages(el) {  // 17 nov: tiempos reales de cada bloque (S.blk.t =
     const sz = z => z == null ? "—" : `${z >= 0 ? "+" : ""}${z.toFixed(2)}`, va = mean(3);
     b[0].textContent = va == null ? "—" : `${Math.round(va)}%`; b[1].textContent = sz(mean(1)); b[2].textContent = sz(mean(2));
     d.querySelector(".n").textContent = iv.length
-      ? "Interventions: " + [1, 2, 3].map(l => [l, iv.filter(p => p[1] === l).length]).filter(x => x[1]).map(([l, c]) => `L${l}×${c}`).join(" · ")
+      ? "Interventions: " + [1, 2].map(l => [l, iv.filter(p => p[1] === l).length]).filter(x => x[1]).map(([l, c]) => `L${l}×${c}`).join(" · ")
       : "";
   });
 }

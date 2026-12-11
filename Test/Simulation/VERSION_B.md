@@ -283,6 +283,37 @@ los eventos del Nivel 2, y no se evalúa ningún nivel hasta el siguiente marcad
 frontal de la propia tarea disparó una N3 en el Go/NoGo pre (321.9 s). Con el cambio, el replay de P10 (`p10 vivo_iaf`)
 queda sin intervenciones. Chequeo: `test_jitai.py`.
 
+**Escalera AR de dos niveles (7 dic).** Se quitó la tarjeta "¿Sigues por decisión?" (N2) y la pausa restaurativa
+(antes N3, solo por elección del usuario) pasó a ser el N2, disparada por la señal con las condiciones de la tarjeta:
+Z_α ≥ 1.5 sostenido 60 s o un N1 nuevo con otro en los últimos 5 min. Dura 2 min (sale antes con `ar:salir`), sin
+evaluar Z_α durante la pausa; refractario 300 s; máximo 3 por sesión. Ya no existen `ar:continuar` ni `ar:pausa`.
+Lo de abajo describe la versión del 3 dic.
+
+**Escalera AR alimentada por Z_α (3 dic).** Con P01–P13, la theta no tuvo tendencia común en el scroll (3 de 13) y la
+θ propia del NoGo no se puede medir en línea; la alfa periódica es el único índice con respaldo (desenganche). Cambios
+en `jitai.py`: N1 igual (Z_α 5 s). N2 ya no usa `nogo:error`/`nogo:slow` (solo existían en el Go/NoGo, donde el JITAI
+está en pausa): se activa con Z_α ≥ 1.5 sostenido 60 s o con un N1 nuevo cuando ya hubo otro en los últimos 5 min;
+se cierra con `ar:continuar` o a los 60 s sin respuesta; refractario 300 s; máximo 3 por sesión. N3 ya no usa Z_θ:
+lo abre `ar:pausa` (2 min, sale antes con `ar:salir`), sin evaluar Z_α durante la pausa (la relajación sube la alfa).
+El tablero recibe las respuestas del visor en `POST /api/ar/respuesta`. Chequeos: `test_jitai.py`; replays
+`p10 vivo_iaf` y `p13 vivo_iaf` sin intervenciones (P10 pierde su N3 de la tarea; P13 sigue bloqueada por calidad).
+Simulación sobre las ventanas en vivo de P01–P13 (sin el bloqueo de calidad, que no está en `ventanas.csv`): N2 en 6
+de 13 sesiones (P01 3, P04 2, P07 2, P13 2, P05 1, P09 1), siempre por N1 repetido, nunca por 60 s sostenidos;
+7 de 13 sin ninguna intervención.
+
+**Calibración v2 de Z_α: scroll + base móvil (3 dic).** En P01–P13 la α del baseline en reposo quedó por encima de la
+del scroll en 11 de 13 sesiones (Z_α media del scroll −1.2; P12 −5.7), y el N1 no se activó en 7. `calibration.py`
+tiene ahora `modo` (`--calibracion baseline|scroll`, selector *Zα calibration* en el tablero, guardado en
+`config.json` como `calibracion_version`). v1 `baseline` queda igual. v2 `scroll`: el baseline sigue fijando IAF, θ y
+χ; Z_α es NaN hasta que terminan los primeros 180 s del bloque scroll, que fijan μ y σ_Z de α con las mismas fórmulas
+(`_stats`, extensiones de 30 s; sin ventanas suficientes se queda la del baseline); después la base es la mediana de
+la α suavizada de los 300 s previos dentro del scroll. Se probó excluir de la base las ventanas con Z ≥ 1.0 y sesgaba
+la base hacia abajo (Z media positiva): la mediana aguanta un episodio de menos de ~150 s y sigue una deriva lenta.
+Los marcadores `bloque:*` de `MIRAI_Behavior` ahora llegan también a la calibración (los que llegan antes de crearla
+se le pasan al crearla). `replay_eog.py` pasa argumentos extra al pipeline (`... --calibracion scroll`, run `-v2`).
+Chequeos: `test_calibracion.py`; replays `control_iaf`: P12 N1 1 → 4 (μ α 7.72 → 2.11 dB), P10 N1 1 → 6.
+Simulación previa sobre las ventanas en vivo de P01–P13: N1 en 13 de 13 sesiones (2–11 por sesión) frente a 6 de 13.
+
 ## Paso 7 — benchmark y validación extremo a extremo (30 oct, en curso)
 
 - **Replay sin LSL** (`realtime_pipeline.py --offline <fuente>`): `OfflineInlet` / `OfflineMarkers` sustituyen al

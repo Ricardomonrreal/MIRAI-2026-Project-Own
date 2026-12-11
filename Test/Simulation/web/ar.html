@@ -1,0 +1,426 @@
+<!doctype html>
+<!-- Visor AR del JITAI (3 dic, PLAN_AR_QUEST.md). Recibe los niveles por /api/ar/eventos y responde por
+     /api/ar/respuesta. Fase 1: vista 2D (sirve en cualquier navegador). Fase 2: botón "Entrar en AR" → sesión WebXR
+     immersive-ar con passthrough (solo en HTTPS: el servidor con --lan la abre en el puerto + 443). En AR:
+       N1 contorno naranja en el borde de la pantalla de cada ojo (no tapa el centro ni el teléfono);
+       N2 orbe de respiración (6/min) con anillo guía, "Inhala / Exhala" y cuenta atrás; Salir al alcance de la mano
+       (7 dic: se quitó la tarjeta "¿Sigues por decisión?" y la pausa pasó de N3 a N2). El botón se toca con la punta del
+       índice; también sirven el pellizco a distancia (manos) y el gatillo (controles). Perillas: AJUSTE. -->
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MIRAI AR</title>
+<style>
+  :root { --bg: #0b0f12; --fg: #e8eef1; --muted: #7d8b93; --amber: #ffb547; --card: #1a2329; --ok: #3ccf91; --err: #ff6b6b; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--fg);
+         font: 18px/1.4 system-ui, sans-serif; display: grid; place-items: center; overflow: hidden; }
+  #estado { position: fixed; top: 12px; left: 16px; font-size: 14px; color: var(--muted); }
+  #estado.ok { color: var(--ok); } #estado.err { color: var(--err); }
+  #prueba { position: fixed; top: 12px; right: 16px; font-size: 14px; color: var(--amber); }
+  #xr { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); text-align: center; font-size: 14px;
+        color: var(--muted); max-width: 90vw; }
+  #xr button { display: none; margin-bottom: 8px; }
+  /* N1: halo en el borde, sin texto */
+  #halo { position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity .8s;
+          box-shadow: inset 0 0 110px 45px #ff8a1f; animation: pulso 3s ease-in-out infinite; }
+  #halo.on { opacity: .85; }  /* intensidad: se ajusta en el piloto (Fase 4) */
+  @keyframes pulso { 50% { box-shadow: inset 0 0 150px 65px #ff8a1f; } }
+  #pausa.on { display: block; }
+  button { font: inherit; border: 0; border-radius: 14px; padding: 14px 26px; margin: 0 6px; cursor: pointer;
+           background: #2c3a42; color: var(--fg); }
+  button.main { background: var(--amber); color: #1b1305; font-weight: 600; }
+  /* N2: respiración a 6 por minuto (10 s por ciclo) */
+  #pausa { display: none; text-align: center; }
+  #esfera { width: 120px; height: 120px; margin: 0 auto 26px; border-radius: 50%;
+            background: radial-gradient(circle at 35% 35%, #bfe9ff, #3a8fd1); animation: respira 10s ease-in-out infinite; }
+  @keyframes respira { 50% { transform: scale(2); } }
+  #pausa p { color: var(--muted); margin: 70px 0 20px; }
+  /* 4 dic, ?espejo=1: vista del visor en el tablero AR. La misma escena 3D que dibuja el Quest, con una cámara fija
+     y un passthrough simulado (cuarto oscuro + el teléfono del participante); no responde ni cuenta como Quest. */
+  #vista { display: none; }
+  body.espejo { background: #0e1316; }
+  body.espejo #estado, body.espejo #xr, body.espejo #halo, body.espejo #pausa { display: none !important; }
+  /* el campo de vista: 4:3 centrado (el JS le da el tamaño); dentro, el passthrough simulado, el teléfono y la escena */
+  body.espejo #vista { display: block; position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); overflow: hidden;
+    border-radius: 10px; background: radial-gradient(ellipse at 50% 40%, #3b4a52 0%, #1d262b 60%, #11181c 100%); }
+  #vista canvas { position: absolute; inset: 0; }
+  #telefono { position: absolute; left: 50%; top: 62%; width: 13%; height: 34%; transform: translate(-50%, -50%) rotate(-8deg);
+    border-radius: 9% / 5%; background: #0c1114; border: 3px solid #48565d; box-shadow: inset 0 0 18px #2b6f8f; }
+  body.espejo #prueba { font-size: 12px; z-index: 2; }
+</style>
+</head>
+<body>
+<div id="estado">Conectando…</div>
+<div id="prueba"></div>
+<div id="halo"></div>
+<div id="pausa"><div id="esfera"></div><p>Respira al ritmo de la esfera</p><button data-r="salir">Salir</button></div>
+<div id="xr"><button class="main" id="entrar">Entrar en AR</button><div id="xr-msg"></div></div>
+<div id="vista"><div id="telefono"></div></div>
+<script type="module">
+import * as THREE from "/vendor/three.module.min.js";
+
+const $ = id => document.getElementById(id);
+const ESPEJO = new URLSearchParams(location.search).has("espejo");  // vista del visor en el tablero AR
+if (ESPEJO) document.body.classList.add("espejo");
+const VISTA = { 1: "halo", 2: "pausa" };
+let actual = null;  // {nivel, id, prueba} que se muestra
+
+// ---------- canal con el tablero ----------
+function enviar(respuesta, extra) {
+  if (ESPEJO) return;  // el espejo solo mira
+  fetch("/api/ar/respuesta", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ respuesta, ...extra }) }).catch(() => {});
+}
+
+function mostrar(ev) {
+  if (actual) ocultar();
+  actual = ev;
+  $(VISTA[ev.nivel]).classList.add("on");
+  xr.mostrar(ev.nivel);
+  $("prueba").textContent = ev.prueba ? "PRUEBA" : "";
+  enviar("mostrado", { nivel: ev.nivel, id: ev.id });
+}
+
+function ocultar() {
+  if (!actual) return;
+  $(VISTA[actual.nivel]).classList.remove("on");
+  xr.ocultar();
+  enviar("cerrado", { nivel: actual.nivel, id: actual.id });
+  actual = null;
+  $("prueba").textContent = "";
+}
+
+function responder(r) {
+  if (!actual) return;
+  const ev = actual;
+  ocultar();  // sin esperar al pipeline: la respuesta ya se dio
+  enviar(r, { id: ev.id });
+}
+document.querySelectorAll("[data-r]").forEach(b => b.onclick = () => responder(b.dataset.r));
+
+function conectar() {
+  const es = new EventSource("/api/ar/eventos" + (ESPEJO ? "?espejo=1" : ""));
+  let ultimo = Date.now();
+  const vigila = setInterval(() => {  // el servidor manda ping cada 10 s: 25 s sin nada = reconectar
+    if (Date.now() - ultimo > 25000) { clearInterval(vigila); es.close(); conectar(); }
+  }, 5000);
+  const vivo = () => { ultimo = Date.now(); $("estado").textContent = "Conectado"; $("estado").className = "ok"; };
+  es.addEventListener("estado", e => {  // al conectarse: lo que debería estar en pantalla
+    vivo();
+    const d = JSON.parse(e.data);
+    if (!d.activo) ocultar();
+    else if (!actual || actual.nivel !== d.activo) mostrar({ nivel: d.activo, id: d.id, prueba: d.prueba });
+  });
+  es.addEventListener("nivel", e => {
+    vivo();
+    const d = JSON.parse(e.data);
+    if (d.estado === "on") mostrar(d);
+    else if (actual && actual.nivel === d.nivel) ocultar();
+  });
+  es.addEventListener("ping", vivo);
+  es.addEventListener("respuesta", e => {  // solo el espejo: el Quest respondió o cerró → se cierra aquí también
+    const d = JSON.parse(e.data);
+    if (actual && d.id === actual.id && d.respuesta !== "mostrado") ocultar();
+  });
+  es.onerror = () => { $("estado").textContent = "Sin conexión · reintentando"; $("estado").className = "err"; };
+}
+
+// ---------- escena AR (three.js) ----------
+// 3 dic, primera prueba en el Quest: el halo ya no es un plano a 1 m pegado a la cámara (vibraba por el retraso de un
+// cuadro y no coincidía con el borde de la vista) sino un dibujo en la pantalla de cada ojo; los botones se tocan con la
+// punta del índice (además del pellizco a distancia y el gatillo) y quedan al alcance de la mano (≈ 40 cm).
+// 3 dic, segunda prueba: (1) se dibuja en todos los cuadros, también los primeros de la sesión: antes el bucle salía
+// sin dibujar hasta que three.js marcaba la sesión como activa y el visor mostraba ese búfer sin inicializar (la malla
+// roja y azul del inicio); (2) contorno naranja sólido + resplandor hacia dentro, más visible; (3) nitidez: búfer a
+// 1.5× la resolución recomendada, sin foveación (three.js la pone al máximo y emborrona lo que no está al centro) y
+// texturas de texto a ~7000 px/m con mipmaps y anisotropía máxima; (4) respiración rediseñada.
+const AJUSTE = {           // perillas para el piloto (Fase 4)
+  resolucion: 1.5,         // × resolución recomendada del Quest (más = más nítido y más trabajo para el visor)
+  haloBorde: 0.10,         // N1: franja sólida desde el borde de cada ojo (fracción de media pantalla)
+  haloAncho: 0.42,         // N1: hasta dónde llega el resplandor hacia dentro
+  haloAlfa: 0.95,          // N1: opacidad de la franja (pulso suave ±0.05 cada 4 s)
+  dist: 0.40, alto: -0.20, // botón Salir de N2: m frente a los ojos y m por debajo (alcance de la mano)
+  armado_ms: 900,          // un botón recién mostrado no responde durante este tiempo (evita toques arrastrados)
+  pausa_s: 120,            // = jitai.py CONFIG niveles[2].duracion_s (cuenta atrás de la pausa)
+  ciclo_s: 10,             // respiración: 5 s inhalar + 5 s exhalar = 6/min
+};
+const xr = (() => {
+  const C = { ambar: "#ffb547", naranja: "#ff8a1f", tinta: "#1b1305", texto: "#eef3f5", suave: "#9fb0b9",
+              panel: "rgba(18,26,31,0.92)", gris: "#2f3e47", grisHover: "#46606d", ambarHover: "#ffd08a" };
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  renderer.xr.enabled = true;
+  renderer.xr.setReferenceSpaceType("local");  // origen = la cabeza al entrar; el participante está sentado
+  renderer.xr.setFramebufferScaleFactor(AJUSTE.resolucion);
+  renderer.xr.setFoveation(0);
+  renderer.setClearColor(0x000000, 0);         // fondo transparente = passthrough
+  const ANISO = renderer.capabilities.getMaxAnisotropy();
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(ESPEJO ? 80 : 70, 1, 0.05, 20);
+  scene.add(camera);
+  if (ESPEJO) {  // la cámara del espejo = los ojos del participante (origen), mirando al frente
+    renderer.setPixelRatio(devicePixelRatio);
+    const tam = () => {  // el campo de vista mantiene 4:3 aunque el marco del tablero sea muy ancho o muy alto
+      const h = Math.min(innerHeight, innerWidth * 3 / 4), w = h * 4 / 3;
+      Object.assign($("vista").style, { width: w + "px", height: h + "px" });
+      renderer.setSize(w, h); camera.aspect = 4 / 3; camera.updateProjectionMatrix();
+    };
+    tam(); addEventListener("resize", tam);
+    $("vista").appendChild(renderer.domElement);
+  }
+  const FUENTE = "system-ui, 'Segoe UI', Roboto, sans-serif";
+
+  // Textura de canvas con la resolución ligada al tamaño físico (px por metro), para que el texto salga nítido.
+  function textura(wm, hm, dibujar) {
+    const W = Math.min(4096, Math.round(wm * 7000)), H = Math.round(W * hm / wm);
+    const c = document.createElement("canvas");
+    c.width = W; c.height = H;
+    const g = c.getContext("2d");
+    g.textAlign = "center"; g.textBaseline = "middle";
+    dibujar(g, W, H);
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = ANISO;
+    t.minFilter = THREE.LinearMipmapLinearFilter;
+    return t;
+  }
+  function plano(wm, hm, map, orden) {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(wm, hm),
+      new THREE.MeshBasicMaterial({ map, transparent: true, depthTest: false, depthWrite: false }));
+    m.renderOrder = orden;
+    return m;
+  }
+  function rect(g, x, y, w, h, r, color) {
+    g.fillStyle = color; g.beginPath(); g.roundRect(x, y, w, h, r); g.fill();
+  }
+  function texto(g, s, x, y, px, peso, color, maxW) {  // reduce la letra si no cabe en maxW
+    g.font = `${peso} ${px}px ${FUENTE}`;
+    if (maxW) px = Math.min(px, Math.floor(px * maxW / g.measureText(s).width));
+    g.font = `${peso} ${px}px ${FUENTE}`; g.fillStyle = color; g.fillText(s, x, y);
+  }
+  // Botón: dos texturas (normal / dedo encima) y la respuesta que manda al tablero.
+  function boton(wm, hm, etiqueta, accion, fondo, tinta, fondoHover) {
+    const tx = c => textura(wm, hm, (g, W, H) => {
+      rect(g, 0, 0, W, H, H * 0.5, c);
+      texto(g, etiqueta, W / 2, H / 2 + H * 0.02, Math.round(H * 0.4), 700, tinta, W * 0.8);
+    });
+    const m = plano(wm, hm, tx(fondo), 3);
+    m.userData = { w: wm, h: hm, accion, normal: m.material.map, encima: tx(fondoHover) };
+    return m;
+  }
+
+  // ---- N1: contorno naranja en la pantalla de cada ojo. El rectángulo se dibuja en coordenadas de pantalla (no
+  // depende de la pose: no vibra). Franja sólida en los bordes superior, inferior y exterior de ese ojo y resplandor
+  // hacia dentro; sin el borde nasal (lo ve el otro ojo: sería un brillo flotando cerca del centro). La franja empieza
+  // en el borde mismo del búfer aunque la lente recorte un poco: el resplandor la hace visible igual. Tramado contra
+  // bandas.
+  const haloMat = new THREE.ShaderMaterial({
+    transparent: true, depthTest: false, depthWrite: false,
+    uniforms: { uOjo: { value: 0 }, uBorde: { value: AJUSTE.haloBorde }, uAncho: { value: AJUSTE.haloAncho },
+                uAlfa: { value: AJUSTE.haloAlfa } },
+    vertexShader: "varying vec2 vP; void main() { vP = position.xy; gl_Position = vec4(position.xy, 0.0, 1.0); }",
+    fragmentShader: `
+      varying vec2 vP; uniform float uOjo, uBorde, uAncho, uAlfa;
+      float ruido(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+      void main() {
+        float dx = (uOjo != 0.0 && sign(vP.x) != uOjo) ? 1.0 : 1.0 - abs(vP.x);
+        float d = min(dx, 1.0 - abs(vP.y));                    // 0 en el borde, 1 en el centro
+        float franja = 1.0 - smoothstep(uBorde * 0.7, uBorde, d);
+        float brillo = 1.0 - smoothstep(uBorde, uAncho, d);
+        float a = max(franja, 0.55 * brillo * brillo) * uAlfa + (ruido(gl_FragCoord.xy) - 0.5) / 128.0;
+        vec3 col = mix(vec3(1.0, 0.70, 0.30), vec3(1.0, 0.50, 0.08), franja);  // naranja intenso en la franja
+        gl_FragColor = vec4(col, clamp(a, 0.0, 1.0));
+      }`,
+  });
+  const halo = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), haloMat);
+  halo.frustumCulled = false;
+  halo.renderOrder = 10;
+  halo.onBeforeRender = (r, s, cam) => {  // three dibuja cada ojo con su propia cámara: 0 = izquierdo, 1 = derecho
+    const i = renderer.xr.getCamera().cameras.indexOf(cam);
+    haloMat.uniforms.uOjo.value = i === 0 ? -1 : i === 1 ? 1 : 0;
+    haloMat.uniformsNeedUpdate = true;
+  };
+
+  // ---- N2: orbe luminoso de respiración (siempre de frente, crece al inhalar y se encoge al exhalar), un anillo guía
+  // que marca el tamaño máximo, y debajo "Inhala / Exhala" con el tiempo que queda; aparte, Salir al alcance de la mano.
+  const orbeTex = textura(0.15, 0.15, (g, W) => {  // degradado: no necesita más resolución
+    const gr = g.createRadialGradient(W / 2, W / 2, 0, W / 2, W / 2, W / 2);
+    gr.addColorStop(0, "rgba(235,248,255,1)"); gr.addColorStop(0.25, "rgba(150,215,250,0.95)");
+    gr.addColorStop(0.5, "rgba(80,160,230,0.55)"); gr.addColorStop(0.75, "rgba(60,130,210,0.15)");
+    gr.addColorStop(1, "rgba(60,130,210,0)");
+    g.fillStyle = gr; g.fillRect(0, 0, W, W);
+  });
+  const respiracion = new THREE.Group();
+  const orbe = new THREE.Sprite(new THREE.SpriteMaterial({ map: orbeTex, transparent: true, depthTest: false, depthWrite: false }));
+  orbe.renderOrder = 2;
+  const anillo = new THREE.Mesh(new THREE.RingGeometry(0.098, 0.101, 128),
+    new THREE.MeshBasicMaterial({ color: 0xbfe6ff, transparent: true, opacity: 0.35, depthTest: false, depthWrite: false }));
+  anillo.renderOrder = 1;
+  const guia = plano(0.32, 0.10, null, 3);
+  guia.position.y = -0.18;
+  respiracion.add(anillo, orbe, guia);
+  const guiaTex = {};  // "Inhala|1:52" → textura (se rehace solo cuando cambia el texto: una vez por segundo)
+  function guiaTexto(fase, s) {
+    const k = `${fase}|${s}`;
+    if (!guiaTex[k]) {
+      for (const v of Object.values(guiaTex)) v.dispose();
+      for (const kk of Object.keys(guiaTex)) delete guiaTex[kk];
+      guiaTex[k] = textura(0.32, 0.10, (g, W, H) => {
+        texto(g, fase, W / 2, H * 0.33, Math.round(H * 0.46), 700, C.texto, W * 0.9);
+        texto(g, `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`, W / 2, H * 0.80, Math.round(H * 0.26), 600, C.suave);
+      });
+    }
+    return guiaTex[k];
+  }
+  const salida = new THREE.Group();
+  const bSalir = boton(0.17, 0.065, "Salir de la pausa", "salir", C.gris, C.texto, C.grisHover);
+  salida.add(bSalir);
+
+  [halo, respiracion, salida].forEach(o => { o.visible = false; });
+  scene.add(halo, respiracion, salida);
+  const botones = () => (salida.visible ? [bSalir] : []);
+
+  // Coloca un objeto frente a donde mira la cabeza (solo en horizontal), a `dist` m y `dy` m respecto a los ojos,
+  // mirando hacia los ojos.
+  function frente(obj, dist, dy) {
+    const cam = renderer.xr.getCamera(), pos = new THREE.Vector3(), dir = new THREE.Vector3();
+    cam.getWorldPosition(pos); cam.getWorldDirection(dir);
+    dir.y = 0; if (dir.lengthSq() < 1e-6) dir.set(0, 0, -1); dir.normalize();
+    obj.position.copy(pos).addScaledVector(dir, dist); obj.position.y += dy;
+    obj.lookAt(pos);
+  }
+
+  let armado = 0;  // ms (reloj del cuadro) desde el que los botones visibles responden
+  function pulsar(b, t) {
+    if (t < armado) return;
+    armado = t + AJUSTE.armado_ms;
+    responder(b.userData.accion);
+  }
+
+  // Dedo: la punta del índice dentro del área del botón (con 1 cm de margen) y a menos de 1.2 cm de su superficie
+  // (o atravesándola) = toque. Cada mano tiene que alejarse (> 3 cm o fuera del área) antes de volver a tocar.
+  const manos = [0, 1].map(i => renderer.xr.getHand(i));
+  manos.forEach(m => scene.add(m));
+  const v = new THREE.Vector3();
+  function tocar(punta, b, mano, t, encima) {
+    const l = b.worldToLocal(v.copy(punta));
+    const dentro = Math.abs(l.x) < b.userData.w / 2 + 0.01 && Math.abs(l.y) < b.userData.h / 2 + 0.01;
+    if (dentro && l.z < 0.06 && l.z > -0.05) encima.add(b);
+    const k = "fuera" + mano;
+    if (dentro && l.z < 0.012 && l.z > -0.05) {
+      if (b.userData[k] !== false) { b.userData[k] = false; pulsar(b, t); }
+    } else if (!dentro || l.z > 0.03) b.userData[k] = true;
+  }
+
+  // Rayo: controles (gatillo) y pellizco a distancia llegan como 'select'.
+  const ray = new THREE.Raycaster(), m4 = new THREE.Matrix4(), controles = [];
+  function apuntado(ctl) {
+    m4.identity().extractRotation(ctl.matrixWorld);
+    ray.ray.origin.setFromMatrixPosition(ctl.matrixWorld);
+    ray.ray.direction.set(0, 0, -1).applyMatrix4(m4);
+    const hit = ray.intersectObjects(botones(), false)[0];  // botones() ya excluye lo oculto
+    return hit && hit.object;
+  }
+  let tCuadro = 0;
+  for (let i = 0; i < 2; i++) {
+    const ctl = renderer.xr.getController(i);
+    ctl.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 0, -0.5)]),
+      new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.4 })));
+    ctl.addEventListener("select", () => { const b = apuntado(ctl); if (b) pulsar(b, tCuadro); });
+    controles.push(ctl);
+    scene.add(ctl);
+  }
+
+  function interaccion(t) {
+    const bs = botones(), encima = new Set();
+    manos.forEach((m, i) => {
+      const punta = m.joints && m.joints["index-finger-tip"];
+      if (punta && punta.visible) bs.forEach(b => tocar(punta.getWorldPosition(new THREE.Vector3()), b, i, t, encima));
+    });
+    controles.forEach(c => { const b = apuntado(c); if (b) encima.add(b); });
+    bs.forEach(b => {
+      const on = encima.has(b);
+      b.material.map = on ? b.userData.encima : b.userData.normal;
+      b.scale.setScalar(on ? 1.05 : 1);
+    });
+  }
+
+  let nivel = null, colocar = false, t0 = 0;
+  renderer.setAnimationLoop(t => {
+    tCuadro = t;
+    if (renderer.xr.isPresenting) {
+      if (colocar) {  // la primera pose de la cabeza después de activarse el nivel
+        colocar = false;
+        t0 = t;
+        armado = t + AJUSTE.armado_ms;
+        bSalir.userData.fuera0 = bSalir.userData.fuera1 = false;  // primero alejar el dedo
+        if (nivel === 2) { frente(respiracion, 0.8, -0.03); frente(salida, AJUSTE.dist, AJUSTE.alto - 0.06); }
+      }
+      interaccion(t);
+    }
+    const s = (t - t0) / 1000;
+    haloMat.uniforms.uAlfa.value = AJUSTE.haloAlfa + 0.05 * Math.sin(s * 2 * Math.PI / 4);   // pulso de 4 s
+    if (respiracion.visible) {
+      const fase = (s % AJUSTE.ciclo_s) / AJUSTE.ciclo_s;              // 0–0.5 inhala, 0.5–1 exhala
+      const k = 0.5 - 0.5 * Math.cos(2 * Math.PI * fase);              // 0 → 1 → 0, suave
+      orbe.scale.setScalar(0.09 + 0.11 * k);                            // 9 cm → 20 cm (el anillo marca 20 cm)
+      anillo.material.opacity = 0.25 + 0.35 * k;
+      guia.material.map = guiaTexto(fase < 0.5 ? "Inhala" : "Exhala", Math.max(0, Math.ceil(AJUSTE.pausa_s - s)));
+    }
+    // Se dibuja en todos los cuadros (también los primeros de la sesión, antes de isPresenting): un cuadro sin dibujar
+    // deja en el visor un búfer sin inicializar.
+    renderer.render(scene, camera);
+  });
+
+  const api = {
+    mostrar(n) {
+      nivel = n; halo.visible = n === 1; respiracion.visible = salida.visible = n === 2;
+      colocar = true;
+      if (ESPEJO) {  // sin pose de cabeza: donde el Quest los pone si el participante mira al frente
+        colocar = false; t0 = performance.now();
+        respiracion.position.set(0, -0.03, -0.8);
+        salida.position.set(0, AJUSTE.alto - 0.06, -AJUSTE.dist);
+      }
+    },
+    ocultar() { nivel = null; halo.visible = respiracion.visible = salida.visible = false; },
+    async entrar() {
+      const s = await navigator.xr.requestSession("immersive-ar", { optionalFeatures: ["hand-tracking"] });
+      await renderer.xr.setSession(s);
+      renderer.xr.setFoveation(0);    // de nuevo con la capa ya creada
+      if (nivel) api.mostrar(nivel);  // recolocar lo que ya estaba activo
+      return s;
+    },
+    _depurar: { renderer, scene, camera, botones, tocar, frente, bSalir, halo, respiracion,
+                salida, colocarYa: n => { api.mostrar(n); colocar = false; t0 = performance.now(); } },  // pruebas en la PC
+  };
+  return api;
+})();
+window.miraiXR = xr;  // consola de depuración (Quest: chrome://inspect desde la PC)
+
+// ---------- botón Entrar en AR ----------
+async function prepararXR() {
+  const msg = $("xr-msg"), btn = $("entrar");
+  if (!window.isSecureContext) {
+    msg.textContent = "Para AR abre la página por https:// (el enlace del Quest que imprime el servidor con --lan).";
+    return;
+  }
+  if (!navigator.xr || !(await navigator.xr.isSessionSupported("immersive-ar").catch(() => false))) {
+    msg.textContent = "Este navegador no tiene WebXR con passthrough: se usa la vista 2D.";
+    return;
+  }
+  btn.style.display = "inline-block";
+  btn.onclick = async () => {
+    try {
+      const s = await xr.entrar();
+      btn.style.display = "none"; msg.textContent = "En AR";
+      s.addEventListener("end", () => { btn.style.display = "inline-block"; msg.textContent = "Saliste de AR"; });
+    } catch (e) { msg.textContent = "No se pudo entrar en AR: " + e.message; }
+  };
+}
+
+conectar();
+if (!ESPEJO) prepararXR();
+</script>
+</body>
+</html>

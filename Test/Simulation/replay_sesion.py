@@ -16,9 +16,14 @@ Uso (desde una terminal: el último Continue detiene el pipeline con Ctrl+Break,
   (la grabación por defecto del 12 nov 16:38 ya no existe: pasar siempre --csv)
   python replay_sesion.py --csv <AURA_RAW…csv> --baseline-raw <s> --original runs/<run en vivo> --codigo <código>
   (--plan "<s> bloque:<nombre> …" --dur <s> solo si el plan no fue 2+3+30+3 min, p. ej. el 10 nov 13:50)
+  o, con una grabación de grabar_lsl.py (eeg.csv + marcadores.csv: el plan y los tiempos salen de los marcadores):
+  python replay_sesion.py --grabacion runs/<…_grabacion_PXX> --auto [--calibracion scroll] [--lan]
+  --esperar (7 dic): la sesión queda lista pero el EEG no corre hasta el botón Play del tablero AR (/ar-dashboard),
+  para conectar antes el Quest y su transmisión (replay_ar.bat).
 Abrir http://localhost:8010. Ctrl+C cierra todo.
 """
 import argparse
+import glob
 import json
 import os
 import random
@@ -27,6 +32,7 @@ import sys
 import threading
 import time
 import urllib.request
+import webbrowser
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 os.environ.setdefault("LSLAPICFG", os.path.join(HERE, "lsl_api.cfg"))
@@ -66,7 +72,7 @@ class Stream(threading.Thread):
         return self.i / FS
 
     def run(self):
-        t0 = time.perf_counter()
+        t0 = time.perf_counter() - self.i / FS  # self.i > 0: empieza a mitad de la grabación (--esperar)
         while self.i < len(self.x):  # bloques de ~20 ms, como el emulador
             n = min(int((time.perf_counter() - t0) * FS), len(self.x)) - self.i
             if n > 0:
@@ -135,9 +141,28 @@ def originales(plan, dur, base):
     return [(n, base + t, base + (ts[i + 1][0] if i + 1 < len(ts) else float(dur))) for i, (t, n) in enumerate(ts)]
 
 
+def grabacion(run):
+    """eeg.csv + marcadores.csv de grabar_lsl.py → (x, plan, dur, [(nombre, inicio RAW, fin RAW)]). RAW 0 = primera
+    muestra; las pausas entre bloques no entran al plan (el dashboard las pone solo, hasta el siguiente Continue)."""
+    eeg = pd.read_csv(os.path.join(run, "eeg.csv"))
+    t0 = eeg.ts_lsl.iloc[0]
+    x = eeg[["Fp1", "F3", "Fz", "F4", "Cz", "Pz", "O1", "O2"]].to_numpy(np.float32)
+    m = pd.read_csv(os.path.join(run, "marcadores.csv"))
+    m = m[m.marcador.str.startswith("bloque:")]
+    ts, fin = list(m.ts_lsl - t0), len(x) / FS
+    blq = [(n[7:], a, ts[i + 1] if i + 1 < len(ts) else fin)
+           for i, (n, a) in enumerate(zip(m.marcador, ts)) if n != "bloque:pausa"]
+    plan, acum = [], 0
+    for n, a, b in blq:
+        plan.append(f"{acum} bloque:{n}")
+        acum += round(b - a)
+    return x, " ".join(plan), str(acum), blq
+
+
 def control(st, blq, auto, lead):
     """Cada segundo: avisa en la consola qué bloque corría en la sesión original a este tiempo del RAW y, con --auto,
-    pulsa Continue (el baseline `lead` s antes, lo que tarda el pipeline en conectar)."""
+    pulsa Continue cuando el RAW llega al inicio original del bloque que espera (el baseline `lead` s antes, lo que
+    tarda el pipeline en conectar; el cierre tras el último bloque, enseguida): así las pausas duran lo de la original."""
     ultimo, t_pipe = None, None
     while True:
         time.sleep(1)
@@ -152,7 +177,8 @@ def control(st, blq, auto, lead):
                   f"diferencia {t_pipe - blq[0][1]:+.1f} s)")
         elif s["elapsed"] is None:
             t_pipe = None
-        if auto and s["btn"]["next"] and (s["blk"]["i"] != 0 or raw >= blq[0][1] - lead):
+        i = s["blk"]["i"]
+        if auto and s["btn"]["next"] and (i >= len(blq) or raw >= blq[i][1] - (lead if i == 0 else 0)):
             api("/api/bloque/siguiente", {})
             print(f"[replay] Continue (auto) en RAW {mmss(raw)}")
 
@@ -165,13 +191,14 @@ def validas(run_dir):
 def main():
     global URL
     p = argparse.ArgumentParser(description="Replay en tiempo real de un AURA_RAW en el dashboard")
-    p.add_argument("--csv", default=REC, required=REC is None)
+    p.add_argument("--csv", default=REC, help="AURA_RAW de Aura.exe (o --grabacion)")
+    p.add_argument("--grabacion", help="carpeta runs/<…_grabacion_PXX> de grabar_lsl.py (eeg.csv + marcadores.csv) o el código (P01)")
     p.add_argument("--plan", default=PLAN)
     p.add_argument("--dur", default=DUR)
     p.add_argument("--baseline-raw", type=float, default=BASE_RAW, help="s del RAW en que empezó el baseline original")
-    p.add_argument("--original", required=True,  # el run por defecto (20261112_163914, piloto) se borró el 2 dic
+    p.add_argument("--original", default="",  # el run por defecto (20261112_163914, piloto) se borró el 2 dic
                    help="carpeta runs/ de la sesión en vivo, para comparar las ventanas válidas al final")
-    p.add_argument("--codigo", default="REPLAY1638")
+    p.add_argument("--codigo")
     p.add_argument("--port", type=int, default=8010)
     p.add_argument("--db", default=os.path.join(HERE, "data", "replay.db"))
     p.add_argument("--auto", action="store_true", help="Continue automático con los tiempos originales")
@@ -179,19 +206,37 @@ def main():
                    help="sin teléfono simulado: la tarea la hace un teléfono (o navegador) real abierto en /gng")
     # Medido el 18 nov: de Continue a la línea "Pipeline" pasan ~13 s (conducta 1.5 s + búsqueda del stream + arranque).
     p.add_argument("--lead", type=float, default=13.0, help="--auto: s antes del baseline original en que se pulsa")
+    p.add_argument("--calibracion", choices=("baseline", "scroll"), default="baseline", help="Zα: v1 baseline / v2 scroll")
+    p.add_argument("--lan", action="store_true", help="tablero abierto a la red (Quest / teléfono reales, PLAN_AR_QUEST.md)")
+    p.add_argument("--esperar", action="store_true", help="el EEG empieza con el Play del tablero AR, no al arrancar")
     a = p.parse_args()
     URL = f"http://127.0.0.1:{a.port}"
 
-    print(f"[replay] leyendo {os.path.basename(a.csv)}…")
-    x = pd.read_csv(a.csv, skiprows=[1], usecols=range(1, 9)).dropna().to_numpy(np.float32)  # última línea truncada
-    blq = originales(a.plan, a.dur, a.baseline_raw)
+    if not (a.csv or a.grabacion):
+        p.error("falta --csv o --grabacion")
+    print(f"[replay] leyendo {os.path.basename(a.grabacion or a.csv)}…")
+    if a.grabacion and not os.path.isdir(a.grabacion):  # 7 dic: --grabacion P01 = la grabación más grande de ese código
+        cand = glob.glob(os.path.join(HERE, "runs", f"*_grabacion_{a.grabacion}"))  # (hay intentos cortos con el mismo)
+        if not cand:
+            p.error(f"no hay runs/*_grabacion_{a.grabacion}")
+        a.grabacion = max(cand, key=lambda d: os.path.getsize(os.path.join(d, "eeg.csv")))
+    if a.grabacion:
+        x, a.plan, a.dur, blq = grabacion(a.grabacion)
+        cod = json.load(open(os.path.join(a.grabacion, "info.json"), encoding="utf-8")).get("codigo", "")
+        a.codigo = a.codigo or f"REPLAY_{cod}"
+        print(f"[replay] plan {a.plan} · {a.dur} s")
+    else:
+        x = pd.read_csv(a.csv, skiprows=[1], usecols=range(1, 9)).dropna().to_numpy(np.float32)  # última línea truncada
+        blq = originales(a.plan, a.dur, a.baseline_raw)
+    a.codigo = a.codigo or "REPLAY1638"
     print(f"[replay] {len(x) / FS / 60:.1f} min · bloques originales (RAW): "
           + " → ".join(f"{n} {mmss(s)}" for n, s, _ in blq) + f" → fin {mmss(blq[-1][2])}")
 
     # La salida del servidor (una línea por petición) va a un archivo: en la consola quedan solo las líneas [replay];
     # lo que hacen el pipeline y el semáforo se ve en el Log del dashboard.
     log = open(os.path.join(os.path.dirname(a.db), "replay_servidor.log"), "w", encoding="utf-8")
-    srv = subprocess.Popen([sys.executable, "-u", "sesion_aura_web.py", "--port", str(a.port), "--db", a.db], cwd=HERE,
+    srv = subprocess.Popen([sys.executable, "-u", "sesion_aura_web.py", "--port", str(a.port), "--db", a.db, *(["--lan"] if a.lan else []),
+                            *(["--replay", a.codigo] if a.esperar else [])], cwd=HERE,
                            stdout=log, stderr=subprocess.STDOUT, env={**os.environ, "PYTHONIOENCODING": "utf-8"})
     for _ in range(60):
         try:
@@ -201,20 +246,46 @@ def main():
             time.sleep(0.5)
     else:
         sys.exit("[replay] el dashboard no arrancó")
+    for u in api("/api/estado")["ar"]["urls"]:
+        print(f"[replay] Visor AR (Quest): {u}")
 
     name, sid = "AURA_REPLAY", f"AuraLSL-replay-{time.strftime('%H%M%S')}"
-    st = Stream(x, name, sid)
-    st.start()  # RAW 0: desde aquí corre en tiempo real
+    st = Stream(x, name, sid)  # el outlet ya existe: la grabación de la sesión lo encuentra aunque no mande muestras
+    if not a.esperar:
+        st.start()  # RAW 0: desde aquí corre en tiempo real
+        api("/api/semaforo/iniciar", {"name": name, "sid": sid})
     if not a.sin_telefono:
         threading.Thread(target=telefono, daemon=True).start()
-    api("/api/semaforo/iniciar", {"name": name, "sid": sid})
     time.sleep(1)  # el teléfono simulado ya conectado (Start session lo pide para los bloques Go/NoGo)
     err = api("/api/sesion/iniciar", {"name": name, "sid": sid, "iaf": "10", "per": "420", "dur": a.dur,
-                                      "plan": a.plan, "codigo": a.codigo})["error"]
+                                      "plan": a.plan, "codigo": a.codigo, "cal": a.calibracion})["error"]
     if err:
         sys.exit(f"[replay] {err}")
     print(f"[replay] dashboard: {URL.replace('127.0.0.1', 'localhost')} · sesión {a.codigo} lista · "
           + ("Continue automático" if a.auto else f"pulsa Continue para el baseline (original en RAW {mmss(blq[0][1])})"))
+    if a.esperar:
+        print(f"[replay] esperando Play en {URL.replace('127.0.0.1', 'localhost')}/ar-dashboard "
+              "(conecta antes el Quest y su transmisión)")
+        webbrowser.open(URL.replace("127.0.0.1", "localhost") + "/ar-dashboard")
+        while not api("/api/estado")["replay"]["play"]:
+            if srv.poll() is not None:
+                sys.exit("[replay] el dashboard se cerró")
+            time.sleep(0.5)
+        # 7 dic: el EEG arranca solo cuando el pipeline ya está conectado, en la muestra del baseline original. Antes
+        # salía `lead` + 2 s antes y el pipeline (lanzado con el Continue) tardaba 10–25 s en conectar según la carga
+        # de la PC: empezaba a recibir en un punto distinto en cada corrida y, en P01 (O2 ruidoso en el baseline), el
+        # b del EOG de O2 iba de −0.2 a −3.9 → 50 % de ventanas válidas y ninguna activación. Así el replay en vivo
+        # procesa lo mismo que el offline desde el bloque:baseline (act_offline / replay_eog vivo_iaf).
+        api("/api/bloque/siguiente", {})  # Continue del baseline: lanza el pipeline (todavía sin EEG)
+        while api("/api/estado")["elapsed"] is None:  # el baseline empieza cuando el pipeline imprime "Pipeline:"
+            if srv.poll() is not None:
+                sys.exit("[replay] el dashboard se cerró")
+            time.sleep(0.2)
+        time.sleep(1.0)  # el inlet ya abrió la conexión: no se pierde la primera muestra
+        st.i = int(round(blq[0][1] * FS))
+        st.start()
+        api("/api/semaforo/iniciar", {"name": name, "sid": sid})
+        print(f"[replay] Play: el EEG corre desde RAW {mmss(st.raw_t())}")
     threading.Thread(target=control, args=(st, blq, a.auto, a.lead), daemon=True).start()
 
     hecho = None

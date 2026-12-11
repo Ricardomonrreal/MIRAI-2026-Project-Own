@@ -3,3 +3,4 @@ scipy
 mne>=1.6
 pylsl>=1.16
 flask>=3.0  # solo sesion_aura_web.py
+cryptography  # solo sesion_aura_web.py --lan: certificado del HTTPS del Quest (WebXR)
